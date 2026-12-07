@@ -663,6 +663,26 @@ img.escudo{object-fit:contain;flex:none;border-radius:8px;display:inline-block;v
 .planes .plan .pr{margin-left:auto;text-align:right;white-space:nowrap}
 .planes .regalo{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:color-mix(in srgb,var(--green) 18%,transparent);color:var(--green);font-weight:700;font-size:13px}
 .planes .regalo svg{width:15px;height:15px}
+/* ---- web 18 ---- */
+.cabreg button.p{color:inherit;font-weight:700;font-size:12px}
+.cabreg button.p svg{width:13px;height:13px}
+.anlados{display:grid;grid-template-columns:1fr;gap:10px}
+@media (min-width:760px),(orientation:landscape) and (min-width:600px){.anlados{grid-template-columns:1fr 1fr}}
+.angrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:8px}
+.angrid.big{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+.anj{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:54px;border-radius:14px;padding:4px;color:#fff;background:var(--c);box-shadow:0 3px 8px color-mix(in srgb,var(--c) 30%,transparent)}
+.anj b{font:900 22px/1 var(--f-round)}
+.anj span{font-size:10px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.angrid.big .anj{min-height:72px}.angrid.big .anj b{font-size:28px}.angrid.big .anj span{font-size:12px}
+.anj .st{position:absolute;top:4px;right:5px;width:12px;height:12px;color:#FFD60A}
+.anj .st svg{width:12px;height:12px}
+.anrej{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:6px;border-radius:8px;border:2px solid color-mix(in srgb,var(--label) 40%,transparent)}
+.anrej>div{border-radius:6px;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.anrej b{font-family:var(--f-round);font-size:15px}.anrej span{font-size:10px;color:var(--label2)}
+.anrej.claro{border-color:rgba(0,0,0,.35)}.anrej.claro span{color:#8E8E93}
+.tres .tit span{text-transform:uppercase}
+@supports not (color:color-mix(in srgb,red 50%,blue)){.anj{box-shadow:none}.anrej{border-color:rgba(127,127,127,.4)}}
+.sheet~.full{z-index:53}.sheet~.full~.sheet-bg{z-index:54}.sheet~.full~.sheet{z-index:55}
 </style>
 </head><body>
 <div id="loading" class="loading"><div class="amb"></div><div class="col" style="align-items:center;gap:18px;position:relative;z-index:1">
@@ -826,7 +846,7 @@ var ST={equipos:[],partidos:[],uEq:0,borrados:[]};
 (function cargar(){
   var d=lsGet('sh_store');
   if(d&&Array.isArray(d.equipos)){ST=Object.assign(ST,d);ST.borrados=ST.borrados||[];}
-  else{ST.equipos=[{id:uuid(),nombre:'Juvenil Ejemplo',jugadores:[]}];ST.uEq=0;}
+  else{ST.equipos=[{id:uuid(),nombre:'Mi equipo',jugadores:[]}];ST.uEq=0;}
 })();
 var syncDirty={eq:false,p:{},b:false};
 function guardarStore(){lsSet('sh_store',ST);Sync.programar();}
@@ -3954,6 +3974,426 @@ NOVEDADES=[
   function(){return '<div class="row" style="gap:8px;justify-content:center">'+['ambos','numero','nombre'].map(function(v){return '<div class="ficha col'+(v==='numero'?' solonum':v==='nombre'?' solonom':'')+'" style="--c:var(--blue);width:72px;min-height:60px">'+(v!=='nombre'?'<span class="d">22</span>':'')+'<span class="n">Iker</span></div>';}).join('')+'</div>';}]
 ,
  PAG_UN_DISPOSITIVO
+].concat(NOVEDADES.slice(1));
+
+/* =====================================================================
+   web 18 · Cambios de la app de iPhone/iPad (Xcode, 19 nov – 7 dic 2026)
+   · Modo de partido: qué se controla (defensa, ataque o los dos; con o sin
+     cambios y minutos) y el botón «+1 gol» de la fase que no se anota.
+   · Píldora ATACANDO / DEFENDIENDO, corregir el tiempo desde el periodo
+     (también las exclusiones en curso), botones rápidos de la portería,
+     zona de tiro propuesta, inferioridad elegida al preparar el partido,
+     preferencias por equipo, color del rival, pérdidas en el resumen y
+     cambiar el nombre de un jugador sin perder sus estadísticas.
+   · Modo analista: observar partidos en los que no diriges, con dorsales.
+   ===================================================================== */
+MARCA.version='1.0 (web 18)';
+
+/* ---------- Modo de partido (Models.swift · ModoPartido) ---------- */
+var QSA=[['defensa','Defensa'],['ataque','Ataque'],['ambos','Los dos']];
+var TIPO_MARCADOR='Marcador',GOL_NUESTRO='Gol nuestro',GOL_RIVAL='Gol rival';
+function modoNorm(m){m=m||{};return {anota:['defensa','ataque','ambos'].indexOf(m.anota)>=0?m.anota:'ambos',cambios:m.cambios!==false};}
+function modoCompleto(m){m=modoNorm(m);return m.anota==='ambos'&&m.cambios;}
+function modoNombre(m){m=modoNorm(m);var f=m.anota==='defensa'?'Defensa':m.anota==='ataque'?'Ataque':'Defensa y ataque';return m.cambios?f+' con cambios':f;}
+function modoGuardado(eq){return modoNorm(lsGet('sh_modo_'+(eq||'general')));}
+MM.modo=function(){return modoNorm(M.modo);};
+MM.conCambios=function(){return !M.activo||MM.modo().cambios;};
+MM.anotaAtaque=function(){return MM.modo().anota!=='defensa';};
+MM.anotaDefensa=function(){return MM.modo().anota!=='ataque';};
+MM.golesMarcador=function(nuestro){return M.historial.filter(function(a){return a.tipo===TIPO_MARCADOR&&a.resultado===(nuestro?GOL_NUESTRO:GOL_RIVAL);}).length;};
+/* Los porcentajes solo con los goles anotados como jugada (sin los «+1») */
+MM.pctAtaque=function(){var g=M.golesLocal-MM.golesMarcador(true),t=g+M.historial.filter(function(a){return a.tipo.indexOf('Ataque')>=0&&(a.resultado==='Parada'||a.resultado==='Fuera');}).length;return t>0?g/t*100:0;};
+MM.pctPorteria=function(){var t=MM.paradas()+M.golesVisitante-MM.golesMarcador(false);return t>0?MM.paradas()/t*100:0;};
+nuevoManager=(function(o){return function(){var m=o();m.modo=modoNorm(F&&F.modo);m.fase=null;return m;};})(nuevoManager);
+if(M&&!M.modo)M.modo=modoNorm();
+
+/* Gol de la fase que no se anota: sube el marcador sin datos de la jugada */
+MM.golRapido=function(nuestro){
+  MM.conPunto(null,function(){M.historial.push(MM.accion({tipo:TIPO_MARCADOR,resultado:nuestro?GOL_NUESTRO:GOL_RIVAL,situacion:MM.situacion()}));if(nuestro)M.golesLocal++;else M.golesVisitante++;});
+  if(nuestro)MM.faseDefensa();else MM.faseAtaque();
+  S.pulso=nuestro?'L':'R';MM.vibrar(40);toast(nuestro?'+1 gol nuestro':'+1 gol rival');};
+
+/* Si ahora atacamos o defendemos: cambia al pulsar Ataque o Defensa y sola tras cada jugada */
+(function(){var fa=MM.faseAtaque,fd=MM.faseDefensa;
+  MM.faseAtaque=function(){M.fase='ataque';return fa.apply(MM,arguments);};
+  MM.faseDefensa=function(){M.fase='defensa';return fd.apply(MM,arguments);};
+  var ra=MM.registrarAccion;MM.registrarAccion=function(tipo){var r=ra.apply(MM,arguments);if(tipo==='Ataque')M.fase='defensa';else if(tipo==='Defensa')M.fase='ataque';return r;};
+  var cf=MM.cambioDeFaseActivo;MM.cambioDeFaseActivo=function(){return MM.conCambios()&&cf.apply(MM,arguments);};})();
+
+/* Sin llevar los cambios: ni minutos, ni pista, ni preguntas de inferioridad ni tiro sobre la defensa */
+(function(){var av=MM.avanzar;MM.avanzar=function(){if(MM.conCambios())return av.apply(MM,arguments);var tj=clone(M.tiempoJugado||{}),ra=clone(M.racha||{});var r=av.apply(MM,arguments);M.tiempoJugado=tj;M.racha=ra;return r;};})();
+instantaneaDefensa=(function(o){return function(){if(!MM.conCambios())return null;return o.apply(this,arguments);};})(instantaneaDefensa);
+panelFijo=(function(o){return function(){return o()&&MM.conCambios();};})(panelFijo);
+flIrPortero=(function(o){return function(){if(MM.conCambios())return o();
+  var por=MM.jugadores().filter(function(j){return j.posicion==='Portero'&&!MM.estaExcluido(j.id);});if(por.length===1){flGuardarDef(por[0]);return;}FL.paso='portero';};})(flIrPortero);
+(function(){var o=A.ppAbrir;A.ppAbrir=function(d){if(!MM.conCambios()){S.sel=null;abrirFlow(d.v);return;}return o.apply(this,arguments);};})();
+
+/* Inferioridad: elegida al preparar el partido (preguntar, atacar con portero o un jugador) */
+MM.revisarInferioridad=function(){if(!M.activo)return;if(!MM.enInferioridad()){M.infPreg=false;M.ataInf=null;return;}if(M.infPreg)return;
+  if(lsGet('sh_sieteInf')===false||!MM.conCambios())return;M.infPreg=true;MM.asegurarPorteroEnDefensa();
+  var hab=lsGet('sh_infHabitual');
+  if(hab==='portero'){M.ataInf=null;setTimeout(function(){toast('Inferioridad: se ataca con el portero (sin cambio).');render();},300);return;}
+  var j=hab&&MM.candidatosInferioridad().find(function(x){return x.id===hab;});
+  if(j){M.ataInf=j.id;setTimeout(function(){toast('Inferioridad: al atacar sale el portero y entra #'+j.dorsal+' '+j.nombre+'.');render();},300);return;}
+  setTimeout(function(){if(M.activo&&MM.enInferioridad()&&!S.sheets.some(function(s){return s.t==='inferioridad';})){abrirSheet('inferioridad',{sel:(MM.propuestaInferioridad()||{}).id||null});render();}},350);};
+
+/* Guardar el modo con el partido */
+(function(){var o=MM.construirPartido;MM.construirPartido=function(){var p=o.apply(MM,arguments);if(!modoCompleto(M.modo))p.modo=modoNorm(M.modo);if(M.equipo&&M.equipo.id)p.equipoId=M.equipo.id;return p;};})();
+normalizarPartido=(function(o){return function(p){var r=o(p);if(p&&p.modo)r.modo=modoNorm(p.modo);if(p&&p.equipoId)r.equipoId=String(p.equipoId);if(p&&p.u)r.u=p.u;return r;};})(normalizarPartido);
+
+/* ---------- Corregir el tiempo: también las exclusiones en curso (AjusteTiempoView.swift) ---------- */
+MM.corregirExclusiones=function(delta){if(!delta)return;
+  if(M.exclusionesRival.length){var r=[],ds=[];M.exclusionesRival.forEach(function(s,i){var q=Math.min(120,s-delta);if(q>0){r.push(q);ds.push((M.dorsalesExR||[])[i]||0);}});M.exclusionesRival=r;M.dorsalesExR=ds;}
+  if(!M.exclusiones.length)return;var term=[];M.exclusiones.forEach(function(e){e.restante=Math.min(120,e.restante-delta);});
+  M.exclusiones=M.exclusiones.filter(function(e){if(e.restante<=0){term.push(e);return false;}return true;});term.forEach(function(e){MM.avisarFinExclusion(e);});};
+(function(){var o=MM.ajustarTiempo;MM.ajustarTiempo=function(p,m,s){var d=MM.dur()*60,antes=(M.periodo-1)*d+M.minutos*60+M.segundos;o.apply(MM,arguments);MM.corregirExclusiones((M.periodo-1)*d+M.minutos*60+M.segundos-antes);};})();
+if(SB.tiempo){shTiempo=(function(o){return function(sh){var r=o(sh);if(r&&r.body)r.body=r.body.replace('Las jugadas ya anotadas','Las exclusiones en curso se ajustan al tiempo nuevo; las jugadas ya anotadas');return r;};})(SB.tiempo);SB.tiempo=shTiempo;}
+
+/* ---------- Pantalla del partido ---------- */
+vMatch=(function(o){return function(){
+  var cc=MM.conCambios(),pf=panelFijo,al=M.activarAlertas;
+  if(!cc){panelFijo=function(){return true;};M.activarAlertas=false;}
+  var h;try{h=o();}finally{panelFijo=pf;M.activarAlertas=al;}
+  /* Qué se controla, a mano en la barra */
+  h=h.replace('<div class="cgroup glass">','<div class="cgroup glass"><button class="cbtn press" data-a="sheet" data-v="modoPartido" aria-label="Qué se controla en el partido">'+ic('sliders')+'</button>');
+  /* Tocar el periodo: corregir el tiempo */
+  var per='<span class="p">PERIODO '+M.periodo+' / '+MM.totalPeriodos()+'</span>';
+  h=h.replace(per,'<button class="p press row" style="gap:4px;font:inherit;letter-spacing:.12em" data-a="sheet" data-v="tiempo" aria-label="Corregir tiempo">PERIODO '+M.periodo+' / '+MM.totalPeriodos()+'<span style="display:inline-flex;width:13px">'+ic('relojAjuste')+'</span></button>');
+  /* Solo el porcentaje de la fase que se anota */
+  var pa=pil('ataque','Ataque',pct0(MM.pctAtaque()),'var(--blue)'),pp=pil('defensa','Portería',pct0(MM.pctPorteria()),'var(--indigo)');
+  h=h.replace('<div class="row">'+pa+pp+'</div>',(MM.anotaAtaque()||MM.anotaDefensa()?'<div class="row">'+(MM.anotaAtaque()?pa:'')+(MM.anotaDefensa()?pp:'')+'</div>':'')+pildoraFase());
+  if(!cc){var i=h.indexOf('data-v="especialistas">');if(i>=0){var s=h.lastIndexOf('<button',i),e=h.indexOf('</button>',i);if(s>=0&&e>0)h=h.slice(0,s)+h.slice(e+9);}
+    h=h.replace('<div class="row pasrow">','<div class="f-cap sec center" style="padding:0 8px">'+ic('info')+' Sin llevar los cambios: al anotar eliges entre todos los convocados.</div><div class="row pasrow">');}
+  return h;};})(vMatch);
+function pildoraFase(){if(!MM.cambioDeFaseActivo()||!M.fase)return '';var at=M.fase==='ataque';
+  return '<button class="situ press" style="background:'+(at?'var(--blue)':'var(--red)')+';width:100%;padding:6px 10px;font-size:13px" data-a="faseToggle" aria-label="'+(at?'Atacando. Toca para pasar a defender':'Defendiendo. Toca para pasar a atacar')+'">'+ic(at?'ataque':'defensa')+'<span>'+(at?'ATACANDO':'DEFENDIENDO')+'</span><span class="f-cap2" style="opacity:.85;font-weight:600;letter-spacing:0">· toca para cambiar</span></button>';}
+/* Botones grandes: la fase que no se anota solo suma goles */
+zonaInferior=(function(o){return function(){var h=o();
+  var ba=bc({t:'ATAQUE',s:'Registrar jugada',i:'ataque',c:'var(--blue)',h:88,big:true,d:{a:'ppAbrir',v:'ataque'}}),bd=bc({t:'DEFENSA',s:'Registrar jugada',i:'defensa',c:'var(--red)',h:88,big:true,d:{a:'ppAbrir',v:'defensa'}});
+  if(!MM.anotaAtaque())h=h.replace(ba,bc({t:'+1 GOL NUESTRO',s:'Solo el marcador',i:'gol',c:'var(--blue)',h:88,big:true,d:{a:'golRapido',v:'1'}}));
+  if(!MM.anotaDefensa())h=h.replace(bd,bc({t:'+1 GOL RIVAL',s:'Solo el marcador',i:'gol',c:'var(--red)',h:88,big:true,d:{a:'golRapido',v:'0'}}));
+  if(!MM.conCambios()||!FN('voz'))h=h.replace(/<button class="glass press" style="--c:var\(--teal\)" data-a="cvAbrir">[\s\S]*?<\/button>/,'');
+  return h;};})(zonaInferior);
+/* Botones rápidos de la portería en la pantalla de defensa, sin tocar antes al portero */
+vPantallaPista=(function(o){return function(){var h=o();if(S.pp!=='defensa')return h;
+  var r='<div class="row" style="gap:6px">'+[['gol','Gol rival','alerta','var(--red)'],['parada','Parada','parada','var(--green)'],['fuera','Fuera','fuera','var(--gray)']].map(function(x){return '<button class="btn sm grow press" style="--c:'+x[3]+';color:'+x[3]+';background:color-mix(in srgb,'+x[3]+' 14%,transparent);font-weight:800" data-a="ppRapDef" data-v="'+x[0]+'">'+ic(x[2])+x[1]+'</button>';}).join('')+'</div>';
+  return h.replace('<div class="wrap stack" style="flex:1;padding-top:10px">','<div class="wrap stack" style="flex:1;padding-top:10px">'+r);};})(vPantallaPista);
+function porteroUnicoEnPista(){var l=MM.jugadores().filter(function(j){return j.posicion==='Portero'&&MM.enPista(j.id)&&!MM.estaExcluido(j.id);});return l.length===1?l[0]:null;}
+/* Estadísticas en directo: los goles de las jugadas, sin los «+1» */
+if(SB.stats){(function(){var o=SB.stats;SB.stats=function(sh){var g=M.golesLocal;M.golesLocal=g-MM.golesMarcador(true);try{return o(sh);}finally{M.golesLocal=g;}};})();}
+
+/* Hoja «Qué se controla» (también en pleno partido) */
+SB.modoPartido=function(sh){var m=MM.modo();
+  var h='<div class="wrap form" style="padding-top:6px">'+fsec('Qué vas a controlar','sliders','<div class="frow"><div class="grow">'+seg('modoAnota',QSA,m.anota)+'</div></div><div class="frow"><span class="grow">Llevar cambios y minutos</span>'+sw('mp-cambios',m.cambios,'modoCambios')+'</div>',
+    'Lo anotado hasta ahora se conserva. Si empiezas a llevar los cambios, revisa quién está en pista: los minutos se cuentan desde ese momento.')+
+    (m.anota!=='ambos'?'<div class="f-cap sec" style="padding:0 16px">'+(m.anota==='defensa'?'Nuestros goles se suman con el botón «+1 Gol nuestro», sin anotar la jugada.':'Los goles del rival se suman con el botón «+1 Gol rival», sin anotar la jugada.')+'</div>':'');
+  return {title:'Qué se controla',right:tbtn('Listo','closeSheet',true),body:h+'</div>'};};
+Object.assign(A,{
+  golRapido:function(d){MM.golRapido(d.v==='1');},
+  faseToggle:function(){if(M.fase==='ataque')MM.faseDefensa();else MM.faseAtaque();},
+  modoAnota:function(d){if(M.activo){M.modo=modoNorm(Object.assign({},M.modo,{anota:d.v}));}else{F.modo=modoNorm(Object.assign({},F.modo,{anota:d.v}));}},
+  ppRapDef:function(d){var j=porteroUnicoEnPista();S.pp=null;S.ppJ=null;aplicarComando('defensa',{k:d.v},j);}
+});
+C.modoCambios=function(el){if(M.activo){M.modo=modoNorm(Object.assign({},M.modo,{cambios:el.checked}));if(el.checked)toast('Revisa quién está en pista: los minutos cuentan desde ahora');}else F.modo=modoNorm(Object.assign({},F.modo,{cambios:el.checked}));};
+
+/* ---------- Ataque: la zona de pista de su puesto, sin preguntar (AttackFlowView.swift) ---------- */
+function zonaPropuesta(){if(!FL||FL.t!=='ataque'||FL.noPropuesta||FL.res==='Pérdida'||FL.tipo===TL.m7)return null;var j=MM.jug(FL.preJ||FL.jVoz),z=j&&zonasHabituales(j);return z&&z[0]?z[0]:null;}
+(function(){var o=A.flPort;A.flPort=function(d,el,ev){var z=zonaPropuesta();var r=o(d,el,ev);if(z&&FL&&FL.paso==='campo'&&!FL.zd){FL.zd=z;FL.paso='jugador';autoJugador();}return r;};})();
+A.flCambiarZona=function(){if(FL)FL.noPropuesta=true;};
+vFlow=(function(o){return function(){var h=o();var z=FL&&FL.paso==='porteria'&&zonaPropuesta();if(!z)return h;
+  return h.replace('<div class="f-sub sec">Toca la zona de la portería</div></div>','<div class="f-sub sec">Toca la zona de la portería</div></div><button class="btn gl glass wfull" style="font-weight:700" data-a="flCambiarZona">'+ic('pin')+'Desde '+esc(z)+' · toca para cambiar</button>');};})(vFlow);
+
+/* ---------- Resumen del partido: modo, «+1» y pérdidas ---------- */
+datosResumen=(function(o){return function(p){var d=o(p);if(d.periodos&&d.periodos.length)d.periodos.forEach(function(x){
+  x.l+=p.acciones.filter(function(a){return a.periodo===x.id&&a.tipo===TIPO_MARCADOR&&a.resultado===GOL_NUESTRO;}).length;
+  x.r+=p.acciones.filter(function(a){return a.periodo===x.id&&a.tipo===TIPO_MARCADOR&&a.resultado===GOL_RIVAL;}).length;});return d;};})(datosResumen);
+graficoEvolucion=(function(o){return function(p){if(!p.acciones.some(function(a){return a.tipo===TIPO_MARCADOR;}))return o(p);
+  var q=Object.assign({},p,{acciones:p.acciones.map(function(a){return a.tipo===TIPO_MARCADOR?Object.assign({},a,{tipo:a.resultado===GOL_NUESTRO?'Ataque':'Defensa',resultado:'Gol'}):a;})});return o(q);};})(graficoEvolucion);
+function perdidasPartido(acc){var l=acc.filter(function(a){return a.tipo==='Ataque'&&a.resultado==='Pérdida';}),m={};
+  l.forEach(function(a){var n=a.jugadorNombre||'Sin asignar';(m[n]=m[n]||{n:n,t:0,g:0}).t++;});
+  acc.forEach(function(a,i){if(a.tipo!=='Defensa'||a.resultado!=='Gol')return;var p=contraataqueEn(acc,i).perdida;if(!p)return;var n=p.jugadorNombre||'Sin asignar';(m[n]=m[n]||{n:n,t:0,g:0}).g++;});
+  return {total:l.length,pasivo:l.filter(function(a){return a.pasivoPropio===true;}).length,lista:Object.keys(m).map(function(k){return m[k];}).filter(function(x){return x.t>0;}).sort(function(a,b){return b.t-a.t||(a.n<b.n?-1:1);})};}
+function ptsTxt(v){return String(Math.round(v*100)/100).replace('.',',');}
+tarjetaResumen=(function(o){return function(p){var h=o(p),m=p.modo?modoNorm(p.modo):null;
+  function tit(t,i){return '<div class="tit">'+ic(i)+'<span>'+t+'</span></div>';}
+  function fl(a,b,col){return '<div class="fl"><span>'+esc(a)+'</span><b style="color:'+(col||'#000')+'">'+esc(b)+'</b></div>';}
+  if(m&&m.anota!=='ambos'){var k=h.indexOf('<span>EFECTIVIDAD</span>');if(k>=0){var s=h.lastIndexOf('<div class="stack8">',k),e=h.indexOf('<div class="stack8">',k);
+    if(s>=0&&e>0){var d=datosResumen(p);
+      function caja(n,v,det,col){return '<div class="caja" style="background:color-mix(in srgb,'+col+' 10%,#fff)"><div class="f-cap sb" style="color:#8E8E93">'+n+'</div><div class="r blk" style="font-size:30px;color:'+col+'">'+pct0(v)+'</div><div class="f-cap2" style="color:#8E8E93">'+det+'</div></div>';}
+      function nr(n,col){return '<div class="caja" style="background:color-mix(in srgb,'+col+' 6%,#fff)"><div class="f-cap sb" style="color:#8E8E93">'+n+'</div><div class="r b" style="font-size:18px;color:#8E8E93;padding:8px 0">No registrado</div><div class="f-cap2" style="color:#8E8E93">Solo se anotaron los goles</div></div>';}
+      h=h.slice(0,s)+'<div class="stack8">'+tit('EFECTIVIDAD','stats')+'<div class="f-cap sb" style="color:#8E8E93">Modo: '+esc(modoNombre(m))+'</div><div class="row">'+
+        (m.anota!=='defensa'?caja('Ataque',d.tA?d.gA/d.tA*100:0,d.gA+' goles / '+d.tA+' tiros','#007AFF'):nr('Ataque','#007AFF'))+
+        (m.anota!=='ataque'?caja('Portería',d.tR?d.par/d.tR*100:0,d.par+' paradas / '+d.tR+' tiros','#5856D6'):nr('Portería','#5856D6'))+'</div></div>'+h.slice(e);}}}
+  else if(m){h=h.replace('<span>EFECTIVIDAD</span></div>','<span>EFECTIVIDAD</span></div><div class="f-cap sb" style="color:#8E8E93">Modo: '+esc(modoNombre(m))+'</div>');}
+  var pe=perdidasPartido(p.acciones||[]);
+  if(pe.total){var b='<div class="stack8">'+tit('PÉRDIDAS EN ATAQUE','perdida')+fl('Total',pe.pasivo?pe.total+' ('+pe.pasivo+' por pasivo agotado)':String(pe.total),'#FF3B30')+
+      pe.lista.map(function(x){var pts=-x.t-x.g*PERDIDA_GOL_CONTRA;return fl(x.n,(x.t===1?'1 pérdida':x.t+' pérdidas')+' · '+ptsTxt(pts)+' pts','#FF3B30');}).join('')+
+      '<div class="f-cap2" style="color:#8E8E93">Cada pérdida resta 1 punto en la puntuación del jugador y 0,75 más si el rival marca al contraataque.</div></div>';
+    var k2=h.indexOf('<span>DISCIPLINA</span>');if(k2>=0){var s2=h.lastIndexOf('<div class="stack8">',k2);if(s2>=0)h=h.slice(0,s2)+b+h.slice(s2);}}
+  return h;};})(tarjetaResumen);
+
+/* ---------- Preparar el partido (SetupView.swift) ---------- */
+function clavePrefs(eq){return 'sh_prefs_'+(eq||'general');}
+function claveColorRival(n){return 'sh_colorRival_'+String(n||'').trim().toLowerCase();}
+function cargarPrefsEquipo(){var e=F.equipoId,p=lsGet(clavePrefs(e));F.modo=modoGuardado(e);
+  if(p&&typeof p==='object'){if(TORNEOS.indexOf(p.torneo)>=0)F.torneo=p.torneo;if(p.categoria&&CATS.some(function(c){return c.v===p.categoria;}))F.categoria=p.categoria;if(p.minAmistoso)F.minAmistoso=p.minAmistoso;if(p.colorLocal)F.colorLocal=p.colorLocal;F.detAbiertos=false;}
+  else F.detAbiertos=true;}
+function guardarPrefsEquipo(){lsSet(clavePrefs(F.equipoId),{torneo:F.torneo,categoria:F.categoria,minAmistoso:F.minAmistoso,colorLocal:F.colorLocal});lsSet('sh_modo_'+(F.equipoId||'general'),modoNorm(F.modo));
+  if(F.rival.trim())lsSet(claveColorRival(F.rival),F.colorRival);}
+comenzar=(function(o){return function(){guardarPrefsEquipo();return o.apply(this,arguments);};})(comenzar);
+function bloquePanel(h,et){var k=h.indexOf(et);if(k<0)return null;var s=h.lastIndexOf('<div class="glass panel stack12">',k),e=h.indexOf('<div class="glass panel stack12">',k+et.length);return s<0?null:{s:s,e:e<0?h.length:e};}
+vNuevo=(function(o){return function(){
+  if(F.equipoId!==F._prefEq){F._prefEq=F.equipoId;cargarPrefsEquipo();}
+  if(!F.modo)F.modo=modoGuardado(F.equipoId);
+  if(F.rival!==F._rivUlt){F._rivUlt=F.rival;var cr=F.rival.trim()&&lsGet(claveColorRival(F.rival));if(cr)F.colorRival=cr;}
+  var h=o();
+  /* Competición, categoría y colores: como el último partido del equipo, plegados */
+  if(F.equipoId&&!F.detAbiertos){var res=[F.torneo,catEfectiva()];if(esAmistoso())res.push(F.minAmistoso+' min');res.push(F.colorLocal+' / '+F.colorRival);
+    var pc=bloquePanel(h,etq('COMPETICIÓN','torneo'));
+    var resumen='<button class="glass panel p12 row press" style="width:100%;text-align:left;gap:12px" data-a="fDetalles">'+ins('torneo','var(--orange)',34)+'<div class="grow"><div class="f-sub b">'+esc(res.join(' · '))+'</div><div class="f-cap sec">Como el último partido · toca para cambiar</div></div><span class="sec" style="display:inline-flex;width:14px">'+ic('chevD')+'</span></button>';
+    if(pc)h=h.slice(0,pc.s)+resumen+h.slice(pc.e);
+    var pcol=bloquePanel(h,etq('COLORES DEL MARCADOR','palette'));if(pcol)h=h.slice(0,pcol.s)+h.slice(pcol.e);}
+  else if(F.equipoId&&lsGet(clavePrefs(F.equipoId))){h=h.replace('<div class="glass panel stack12">'+etq('COMPETICIÓN','torneo'),'<div class="glass panel stack12"><button class="row press f-cap sb c-acento" style="justify-content:flex-end;width:100%" data-a="fDetalles">Cerrar '+ic('chevU')+'</button>'+etq('COMPETICIÓN','torneo'));}
+  /* Quién entra por el portero con uno menos */
+  var conv=convocados().filter(function(j){return j.posicion!=='Portero';}),inf=lsGet('sh_infHabitual')||'';
+  if(F.equipoId){var ops=[['','Preguntar'],['portero','Nadie: atacar con portero']].concat(conv.map(function(j){return [j.id,'#'+j.dorsal+' '+j.nombre];}));
+    if(inf&&!ops.some(function(x){return x[0]===inf;}))inf='';
+    h=h.replace(sw('f-local',F.esLocal,'fLocal')+'</div>',sw('f-local',F.esLocal,'fLocal')+'</div><hr class="divider"><div class="row" style="justify-content:space-between;gap:10px"><div><div class="f-sub sb">Con uno menos, ataca por el portero</div><div class="f-cap sec">7 contra 6 en inferioridad</div></div>'+menu('f-inf',ops,inf,'fInf')+'</div>');}
+  /* Qué vas a controlar */
+  var m=modoNorm(F.modo),sel='<div class="stack10"><div class="f-cap b sec" style="letter-spacing:.06em">QUÉ VAS A CONTROLAR</div>'+seg('modoAnota',QSA,m.anota)+
+    '<div class="row" style="gap:12px;align-items:flex-start"><div class="grow"><div class="f-sub sb">Llevar cambios y minutos</div><div class="f-cap sec">Quién está en pista, minutos jugados, parejas ataque/defensa y 7 contra 6. Sin cambios, al anotar eliges entre todos los convocados.</div></div>'+sw('f-camb',m.cambios,'modoCambios')+'</div>'+
+    (m.anota!=='ambos'?'<div class="f-cap sb sec">'+ic('info')+' '+(m.anota==='defensa'?'Nuestros goles se suman con el botón «+1 Gol nuestro», sin anotar la jugada.':'Los goles del rival se suman con el botón «+1 Gol rival», sin anotar la jugada.')+'</div>':'')+'</div><hr class="divider">';
+  h=h.replace(etq('QUÉ SE ANOTA EN CADA JUGADA','squarePencil'),etq('QUÉ SE ANOTA EN CADA JUGADA','squarePencil')+sel);
+  /* Modo analista */
+  h=h.replace(/<\/div>$/,'<button class="glass panel p12 tint row press" style="--tinte:var(--purple);width:100%;text-align:left;gap:12px;margin-top:4px" data-a="anAbrir">'+ins('docMag','var(--purple)',34)+'<div class="grow"><div class="f-sub b">Modo analista</div><div class="f-cap sec">Analiza a un rival, a jugadores concretos o un partido entero, con dorsales y nombres</div></div><span class="sec" style="display:inline-flex;width:14px">'+ic('chevR')+'</span></button></div>');
+  return h;};})(vNuevo);
+A.fDetalles=function(){F.detAbiertos=!F.detAbiertos;};
+C.fInf=function(el){lsSet('sh_infHabitual',el.value||null);};
+
+/* ---------- Mi equipo y nivel Básico para quien empieza ---------- */
+(function(){var o=NivelUso.nivel;NivelUso.nivel=function(){if(!this._n&&lsGet('sh_nivel')==null){var ya=ST&&ST.partidos&&ST.partidos.length;this._n=NIVELES.find(function(x){return x.id===(ya?'Pro':'Básico');});lsSet('sh_nivel',this._n.id);}return o.apply(this,arguments);};})();
+
+/* ---------- Cambiar el nombre de un jugador sin perder sus estadísticas (NombresJugadores.swift) ---------- */
+function renombrarJugador(eqId,jId,nuevo){nuevo=String(nuevo||'').trim();var e=ST.equipos.find(function(x){return x.id===eqId;}),j=e&&e.jugadores.find(function(x){return x.id===jId;});
+  if(!j||!nuevo||j.nombre===nuevo)return 0;var viejo=j.nombre,n=0,mismo=e.jugadores.filter(function(x){return x.id!==jId&&x.nombre===viejo;}).length===0;j.nombre=nuevo;tocarEquipos();
+  ST.partidos.forEach(function(p){if(!(p.equipoId===e.id||(!p.equipoId&&p.nombreTuEquipo===e.nombre)))return;var c=false;
+    p.acciones.forEach(function(a){if(a.jugadorId===jId||(mismo&&!a.jugadorId&&a.jugadorNombre===viejo)){if(a.jugadorNombre!==nuevo){a.jugadorNombre=nuevo;c=true;}}
+      if(mismo){['pistaNombres','defensoresAfectados'].forEach(function(k){if(a[k]&&a[k].indexOf(viejo)>=0){a[k]=a[k].map(function(x){return x===viejo?nuevo:x;});c=true;}});}});
+    if(mismo&&p.segundosJugados&&p.segundosJugados[viejo]!=null){p.segundosJugados[nuevo]=(p.segundosJugados[nuevo]||0)+p.segundosJugados[viejo];delete p.segundosJugados[viejo];c=true;}
+    if(c){p.u=Date.now();syncDirty.p[p.id]=1;n++;}});
+  if(M.activo&&M.equipo&&M.equipo.id===eqId){var mj=M.equipo.jugadores.find(function(x){return x.id===jId;});if(mj)mj.nombre=nuevo;M.historial.forEach(function(a){if(a.jugadorId===jId)a.jugadorNombre=nuevo;});}
+  guardarStore();return n;}
+vAjustes=(function(o){return function(){var h=o();ST.equipos.forEach(function(e){e.jugadores.forEach(function(j){
+    h=h.replace(chipN(j.dorsal,'var(--blue)',28)+'<span class="f-foot sb grow">'+esc(j.nombre)+'</span>',chipN(j.dorsal,'var(--blue)',28)+'<button class="f-foot sb grow press row" style="gap:4px;text-align:left;min-width:0" data-a="geRenombrar" data-id="'+e.id+'" data-v="'+j.id+'" aria-label="Cambiar el nombre de '+esc(j.nombre)+'"><span class="ell">'+esc(j.nombre)+'</span><span class="ter" style="display:inline-flex;width:12px;flex:none">'+ic('pencil')+'</span></button>');});});return h;};})(vAjustes);
+SB.renombrar=function(sh){var e=ST.equipos.find(function(x){return x.id===sh.eq;}),j=e&&e.jugadores.find(function(x){return x.id===sh.j;});if(!j)return null;
+  return {title:'Cambiar el nombre',left:tbtn('Cancelar','closeSheet'),right:tbtn('Guardar','geRenGuardar',true),body:'<div class="wrap form" style="padding-top:6px">'+fsec('#'+j.dorsal,null,'<div class="frow"><input class="tf plain grow" id="ren-nombre" autocapitalize="words" value="'+esc(sh.nombre)+'" data-binds="nombre"></div>','Sus estadísticas de los partidos guardados pasan al nombre nuevo.')+'</div>'};};
+Object.assign(A,{
+  geRenombrar:function(d){var e=ST.equipos.find(function(x){return x.id===d.id;}),j=e&&e.jugadores.find(function(x){return x.id===d.v;});if(j)abrirSheet('renombrar',{eq:e.id,j:j.id,nombre:j.nombre});},
+  geRenGuardar:function(){var sh=topSheet();if(!sh||sh.t!=='renombrar')return;var n=renombrarJugador(sh.eq,sh.j,sh.nombre);cerrarSheet();toast(n?'Nombre cambiado en '+n+(n===1?' partido':' partidos'):'Nombre cambiado');}
+});
+
+/* =====================================================================
+   Modo analista (AnalisisModelo.swift · AnalisisInicioView · PartidoAnalisisView · BibliotecaAnalisisView)
+   Partidos que se observan sin dirigirlos: estudiar a un rival, seguir a jugadores concretos o analizar
+   un partido entero. Sin plantilla propia, cambios ni minutos: se trabaja con dorsales (y nombres).
+   ===================================================================== */
+var AN=(function(){var d=lsGet('sh_analisis');return d&&typeof d==='object'&&Array.isArray(d.equipos)?{equipos:d.equipos,partidos:d.partidos||[]}:{equipos:[],partidos:[]};})();
+function anGuardar(){lsSet('sh_analisis',AN);}
+function anEquipo(id){return AN.equipos.find(function(e){return e.id===id;})||null;}
+function anEquipoLlamado(n){var l=String(n||'').trim(),e=AN.equipos.find(function(x){return x.nombre.toLowerCase()===l.toLowerCase();});if(e)return e;e={id:uuid(),nombre:l,jugadores:[]};AN.equipos.push(e);anGuardar();return e;}
+function anJugador(dorsal,eqId){var e=anEquipo(eqId);if(!e)return null;var j=e.jugadores.find(function(x){return x.dorsal===dorsal;});if(j)return j;j={id:uuid(),dorsal:dorsal,nombre:'',seguido:false};e.jugadores.push(j);anGuardar();return j;}
+function anEtiqueta(j){var n=String(j.nombre||'').trim();return n?'#'+j.dorsal+' '+n:'#'+j.dorsal;}
+function anOrdenados(e){return e.jugadores.slice().sort(function(a,b){return (a.seguido?0:1)-(b.seguido?0:1)||a.dorsal-b.dorsal;});}
+function anPorteros(e){return (e?e.jugadores:[]).filter(function(j){return j.portero;}).sort(function(a,b){return a.dorsal-b.dorsal;});}
+function anPartidosDe(id){return AN.partidos.filter(function(p){return p.localId===id||p.visitanteId===id;}).sort(function(a,b){return b.fecha-a.fecha;});}
+/* Planes: el completo (zonas, nombres, seguidos e informe) en 5 y 10 equipos; compartir, en 10 */
+function anCompleto(){return !window.Licencia||Licencia.enPrueba()||Licencia.limite()>=5;}
+function anLimite(){return anCompleto()?null:3;}
+function anCompartido(){return !window.Licencia||Licencia.enPrueba()||Licencia.limite()>=10;}
+var AN_RES={g:'Gol',p:'Parada',f:'Fuera',x:'Pérdida',m:'Marcador'};
+function anEsTiro(a){return a.resultado==='Gol'||a.resultado==='Parada'||a.resultado==='Fuera';}
+function anContador(){return {goles:0,tiros:0,paradas:0};}
+function anSumar(c,a){if(!anEsTiro(a))return;c.tiros++;if(a.resultado==='Gol')c.goles++;if(a.resultado==='Parada')c.paradas++;}
+function anTexto(c){return c.tiros?c.goles+'/'+c.tiros+' · '+Math.round(c.goles/c.tiros*100)+' %':'–';}
+function anInforme(e,partidos){var r={partidos:0,gf:0,gc:0,tiros:anContador(),siete:anContador(),perdidas:0,zp:{},zpista:{},rec:anContador(),recZ:{},fichas:{},porteros:{}};
+  e.jugadores.forEach(function(j){r.fichas[j.id]={id:j.id,et:anEtiqueta(j),seguido:!!j.seguido,tiros:anContador(),siete:anContador(),perdidas:0,zp:{},partidos:{}};if(j.portero)r.porteros[j.id]={id:j.id,et:anEtiqueta(j),rec:anContador(),siete:anContador(),zona:{}};});
+  partidos.forEach(function(p){var lado=p.localId===e.id?'local':p.visitanteId===e.id?'visitante':null;if(!lado)return;r.partidos++;r.gf+=lado==='local'?p.golesLocal:p.golesVisitante;r.gc+=lado==='local'?p.golesVisitante:p.golesLocal;
+    p.acciones.forEach(function(a){
+      if(a.lado===lado){if(anEsTiro(a)){anSumar(r.tiros,a);if(a.siete)anSumar(r.siete,a);if(a.zp)anSumar(r.zp[a.zp]=r.zp[a.zp]||anContador(),a);if(a.zpista&&!a.siete)anSumar(r.zpista[a.zpista]=r.zpista[a.zpista]||anContador(),a);}
+        if(a.resultado==='Pérdida')r.perdidas++;
+        var f=a.jid&&r.fichas[a.jid];if(f){f.partidos[p.id]=1;if(anEsTiro(a)){anSumar(f.tiros,a);if(a.siete)anSumar(f.siete,a);if(a.zp)anSumar(f.zp[a.zp]=f.zp[a.zp]||anContador(),a);}if(a.resultado==='Pérdida')f.perdidas++;}}
+      else if(anEsTiro(a)){anSumar(r.rec,a);if(a.zp)anSumar(r.recZ[a.zp]=r.recZ[a.zp]||anContador(),a);var q=a.por&&r.porteros[a.por];if(q){anSumar(q.rec,a);if(a.siete)anSumar(q.siete,a);if(a.zp)anSumar(q.zona[a.zp]=q.zona[a.zp]||anContador(),a);}}});});
+  var fs=Object.keys(r.fichas).map(function(k){return r.fichas[k];});
+  r.tiradores=fs.filter(function(f){return f.tiros.tiros>0;}).sort(function(a,b){return b.tiros.goles-a.tiros.goles||b.tiros.tiros-a.tiros.tiros;});
+  r.seguidos=fs.filter(function(f){return f.seguido;});r.listaPorteros=Object.keys(r.porteros).map(function(k){return r.porteros[k];}).sort(function(a,b){return a.et<b.et?-1:1;});
+  return r;}
+function anRejilla(datos,claro){var mx=1;Object.keys(datos).forEach(function(k){mx=Math.max(mx,datos[k].goles);});var h='<div class="anrej'+(claro?' claro':'')+'">';
+  for(var i=1;i<=9;i++){var c=datos[i]||anContador();h+='<div style="background:rgba(255,59,48,'+(c.tiros?(.12+.6*c.goles/mx).toFixed(2):'.04')+')"><b class="tn">'+c.goles+'/'+c.tiros+'</b>'+(c.tiros?'<span>'+Math.round(c.goles/c.tiros*100)+' %</span>':'')+'</div>';}
+  return h+'</div>';}
+function anFila(a,b){return '<div class="frow"><span class="grow">'+esc(a)+'</span><span class="sec tn">'+esc(b)+'</span></div>';}
+
+/* Preparar el análisis */
+SB.anInicio=function(sh){var comp=anCompleto(),loc=(sh.loc||'').trim(),vis=(sh.vis||'').trim(),h='<div class="wrap form" style="padding-top:6px">';
+  var dl='<datalist id="an-eqs">'+AN.equipos.map(function(e){return '<option value="'+esc(e.nombre)+'">';}).join('')+'</datalist>';
+  h+=fsec('Partido',null,'<div class="frow"><input class="tf plain grow" placeholder="Local" autocapitalize="words" list="an-eqs" value="'+esc(sh.loc||'')+'" data-binds="loc" data-anr="1"></div><div class="frow"><input class="tf plain grow" placeholder="Visitante" autocapitalize="words" list="an-eqs" value="'+esc(sh.vis||'')+'" data-binds="vis" data-anr="1"></div>'+dl,
+    'Los equipos analizados se guardan con su plantilla para el próximo partido. No cuentan para el límite de equipos de tu plan.');
+  h+=fsec('¿Qué equipos analizas?',null,'<div class="frow"><div class="grow">'+seg('anQue',[['local','Local'],['visitante','Visitante'],['ambos','Los dos']],sh.que)+'</div></div>',sh.que!=='ambos'?'Del otro equipo solo se suman sus goles al marcador.':'');
+  h+=fsec('¿Cuánto detalle?',null,'<div class="frow"><div class="grow"'+(comp?'':' style="opacity:.5;pointer-events:none"')+'>'+seg('anDet',[['rapido','Rápido'],['completo','Completo']],comp?sh.det:'rapido')+'</div></div>',
+    comp?(sh.det==='rapido'?'Rápido: jugador y resultado (gol, parada, fuera o pérdida).':'Completo: además, la zona de la portería y desde dónde se lanzó.'):'Tu plan incluye el modo rápido. El completo, con zonas, nombres, jugadores seguidos e informe, está en los planes de 5 y 10 equipos.');
+  if(loc&&vis&&comp){var lados=sh.que==='ambos'?['local','visitante']:[sh.que];
+    h+=fsec('Plantillas (opcional)',null,lados.map(function(l){var n=l==='local'?loc:vis,e=AN.equipos.find(function(x){return x.nombre.toLowerCase()===n.toLowerCase();});return '<button class="frow btnrow tap" data-a="anPlantilla" data-v="'+l+'">'+ic('listBullet')+'<span>Plantilla de '+esc(n)+' ('+(e?e.jugadores.length:0)+')</span></button>';}).join(''),
+      'Dorsal y, si lo sabes, el nombre. Marca con estrella a los jugadores que quieras seguir. También puedes añadir dorsales durante el partido.');}
+  if(sh.aviso)h+='<div class="f-foot c-orange sb" style="padding:0 16px">'+esc(sh.aviso)+'</div>';
+  h+='<button class="btn prom lg wfull" style="--tint:var(--purple)" data-a="anEmpezar">'+ic('play')+'Empezar análisis</button>';
+  h+=fsec('',null,'<button class="frow btnrow tap" data-a="anBiblio">'+ic('book')+'<span>Biblioteca de análisis ('+AN.partidos.length+')</span>'+ic('chevR','chev')+'</button>');
+  return {title:'Modo analista',left:tbtn('Cerrar','closeSheet'),body:h+'</div>',tono:'indigo'};};
+function anLimiteTexto(){return 'Tu plan guarda hasta '+anLimite()+' equipos analizados. Borra alguno en la biblioteca o pasa al plan de 5 equipos.';}
+function anDentroLimite(nombres){var l=anLimite();if(l==null)return true;var nuevos={};nombres.forEach(function(n){n=n.trim().toLowerCase();if(n&&!AN.equipos.some(function(e){return e.nombre.toLowerCase()===n;}))nuevos[n]=1;});return AN.equipos.length+Object.keys(nuevos).length<=l;}
+
+/* Plantilla de un equipo analizado */
+SB.anEditor=function(sh){var e=anEquipo(sh.eq);if(!e)return null;var h='<div class="wrap form" style="padding-top:6px">';
+  h+=fsec('Equipo',null,'<div class="frow"><input class="tf plain grow" value="'+esc(e.nombre)+'" data-anq="nombre" data-id="'+e.id+'" aria-label="Nombre del equipo"></div>');
+  h+=fsec('Añadir jugador',null,'<div class="frow"><input class="tf plain center" placeholder="Nº" inputmode="numeric" style="width:56px" value="'+esc(sh.dn||'')+'" data-binds="dn"><input class="tf plain grow" placeholder="Nombre (opcional)" autocapitalize="words" value="'+esc(sh.nn||'')+'" data-binds="nn"><button class="c-acento press" style="display:inline-flex;width:28px" data-a="anAddJ" aria-label="Añadir">'+ic('plusCircle')+'</button></div>');
+  h+=fsec('Jugadores ('+e.jugadores.length+')',null,(e.jugadores.length?anOrdenados(e).map(function(j){
+    return '<div class="frow" style="gap:8px"><button class="press" style="display:inline-flex;width:24px;color:'+(j.seguido?'var(--yellow)':'var(--label3)')+'" data-a="anEstrella" data-v="'+j.id+'" aria-label="Seguir a este jugador">'+ic('star')+'</button>'+
+      '<input class="tf rb center" inputmode="numeric" style="width:56px" value="'+j.dorsal+'" data-anq="dorsal" data-id="'+j.id+'" aria-label="Dorsal"><input class="tf rb grow" placeholder="Nombre" autocapitalize="words" value="'+esc(j.nombre||'')+'" data-anq="jnombre" data-id="'+j.id+'" aria-label="Nombre">'+
+      '<button class="btn sm press" style="min-height:30px;font-weight:800;'+(j.portero?'background:var(--green);color:#fff':'color:var(--label2)')+'" data-a="anPortero" data-v="'+j.id+'">POR</button><button class="c-red press" style="display:inline-flex;width:22px" data-a="anBorrarJ" data-v="'+j.id+'" aria-label="Quitar">'+ic('trash')+'</button></div>';}).join(''):'<div class="frow f-foot sec">Sin jugadores todavía.</div>'),
+    'Marca «POR» en los porteros: así el informe da las paradas de cada uno. Si un jugador cambia de dorsal, cámbialo aquí: su historial sigue siendo suyo.');
+  return {title:e.nombre,right:tbtn('Listo','closeSheet',true),body:h+'</div>'};};
+document.addEventListener('change',function(ev){var el=ev.target,k=el.dataset&&el.dataset.anq;if(!k)return;var sh=topSheet();
+  if(k==='nombre'){var e=anEquipo(el.dataset.id),v=el.value.trim();if(e&&v){e.nombre=v;AN.partidos.forEach(function(p){if(p.localId===e.id)p.nombreLocal=v;if(p.visitanteId===e.id)p.nombreVisitante=v;});}}
+  else{var eq=sh&&anEquipo(sh.eq),j=eq&&eq.jugadores.find(function(x){return x.id===el.dataset.id;});if(!j)return;if(k==='dorsal'){var n=parseInt(el.value,10);if(n>=0&&n<=99)j.dorsal=n;}else j.nombre=el.value.trim();}
+  anGuardar();});
+document.addEventListener('input',function(ev){if(ev.target.dataset&&ev.target.dataset.anr){var b=document.querySelector('[data-a="anEmpezar"]');if(b)b.disabled=false;}});
+
+/* El partido: dos mitades de color, una por equipo */
+var AN_COL={local:'var(--blue)',visitante:'var(--red)'};
+function anActual(){return S.sheets.find(function(s){return s.t==='anPartido';});}
+function anPorteroActual(sh,lado){var l=anPorteros(anEquipo(lado==='local'?sh.p.localId:sh.p.visitanteId));if(sh.por&&sh.por[lado]){var x=l.find(function(j){return j.id===sh.por[lado];});if(x)return x;}return l[0]||null;}
+function anNombre(p,lado){return lado==='local'?p.nombreLocal:p.nombreVisitante;}
+SB.anPartido=function(sh){var p=sh.p,h='<div class="wrap stack10" style="padding-top:4px">';
+  function cab(lado){var por=anPorteroActual(sh,lado),lp=anPorteros(anEquipo(lado==='local'?p.localId:p.visitanteId));
+    return '<div class="col grow" style="align-items:center;gap:4px;min-width:0"><div class="f-sub b center ell" style="max-width:100%;color:'+AN_COL[lado]+'">'+esc(anNombre(p,lado))+'</div>'+
+      menu('an-por-'+lado,lp.map(function(j){return [j.id,'#'+j.dorsal+(j.nombre?' '+j.nombre:'')];}).concat([['+','Añadir portero…']]),por?por.id:'','anPorSel',{d:{lado:lado},label:por?'#'+por.dorsal:'Portero'},'mini')+'</div>';}
+  h+='<div class="glass panel p12 row" style="gap:10px">'+cab('local')+'<div class="col" style="align-items:center;gap:4px;flex:none"><div class="r blk tn" style="font-size:36px">'+p.golesLocal+' – '+p.golesVisitante+'</div><div class="row" style="gap:6px"><button class="btn sm glass press" data-a="anReloj">'+ic(sh.corr?'pause':'play')+'<span class="tn" id="an-reloj">'+pad2(Math.floor(sh.seg/60))+':'+pad2(sh.seg%60)+'</span></button><button class="btn sm glass press" data-a="anPeriodo">P'+sh.per+'</button></div></div>'+cab('visitante')+'</div>';
+  if(sh.pedir){h+='<div class="glass panel stack10"><div class="f-sub b">'+(sh.pedir.tipo==='por'?'Dorsal del portero':'Dorsal')+'</div><div class="f-cap sec">'+(sh.pedir.tipo==='por'?'Desde ahora los tiros del otro equipo se apuntan a este portero.':'El jugador se añade a la plantilla; el nombre se puede poner después.')+'</div><input class="tf center r b" inputmode="numeric" placeholder="Nº" value="'+esc(sh.dorsal||'')+'" data-binds="dorsal" autofocus><div class="row" style="gap:8px"><button class="btn gl glass grow" data-a="anPedirNo">Cancelar</button><button class="btn prom grow" data-a="anPedirOk">Añadir</button></div></div>';}
+  else if(sh.j)h+=anJugadaHTML(sh);
+  else{var lados=['local','visitante'];h+='<div class="anlados">'+lados.map(function(lado){var col=AN_COL[lado];
+    if(p.analiza.indexOf(lado)<0)return '<button class="bc press" style="--c:'+col+';min-height:110px" data-a="anGol" data-v="'+lado+'"><span class="t">'+ic('gol')+'+1 gol '+esc(anNombre(p,lado))+'</span><span class="s">Solo el marcador</span></button>';
+    var e=anEquipo(lado==='local'?p.localId:p.visitanteId),js=e?anOrdenados(e).filter(function(j){return !j.portero;}):[],seg=js.filter(function(j){return j.seguido;}),res=js.filter(function(j){return !j.seguido;});
+    function bot(j,g){return '<button class="anj press'+(g?' big':'')+'" style="--c:'+col+'" data-a="anJug" data-v="'+lado+'" data-j="'+j.id+'">'+(j.seguido?'<i class="st">'+ic('star')+'</i>':'')+'<b>'+j.dorsal+'</b>'+(j.nombre?'<span>'+esc(j.nombre)+'</span>':'')+'</button>';}
+    return '<div class="glass panel p10 stack8" style="--tinte:'+col+'"><div class="row"><span class="f-sub b grow ell" style="color:'+col+'">'+esc(anNombre(p,lado))+'</span><button class="btn sm glass press" data-a="anGol" data-v="'+lado+'">'+ic('plus')+'1 gol</button></div>'+
+      (seg.length?'<div class="angrid big">'+seg.map(function(j){return bot(j,true);}).join('')+'</div>':'')+
+      '<div class="angrid">'+res.map(function(j){return bot(j,false);}).join('')+'<button class="anj press" style="--c:'+col+';opacity:.7" data-a="anJug" data-v="'+lado+'" data-j=""><b class="f-sub">Otro</b></button><button class="anj press" style="--c:var(--gray)" data-a="anNuevoDorsal" data-v="'+lado+'"><b class="f-sub">+ #</b></button></div></div>';}).join('')+'</div>';}
+  return {title:'Análisis',full:true,tono:'indigo',left:tbtn('Deshacer','anDeshacer',false,!p.acciones.length),right:tbtn('Terminar','anTerminar',true),body:h+'</div>'};};
+function anJugadaHTML(sh){var j=sh.j,col=AN_COL[j.lado],e=anEquipo(j.lado==='local'?sh.p.localId:sh.p.visitanteId),jug=j.jid&&e&&e.jugadores.find(function(x){return x.id===j.jid;});
+  var h='<div class="glass panel stack12"><div class="row"><span class="f-title3 b grow ell" style="color:'+col+'">'+(jug?esc(anEtiqueta(jug)):'Otro jugador')+'</span>'+(j.paso!=='res'?'<button class="btn sm glass press" data-a="anSinZona">Sin zona</button>':'')+'<button class="btn sm glass press" data-a="anJugCancelar">Cancelar</button></div>';
+  if(j.paso==='res'){h+='<div class="row" style="justify-content:space-between"><span class="row f-sub sb" style="gap:6px">'+ic('seven')+'Lanzamiento de 7 metros</span>'+sw('an-siete',!!j.siete,'anSiete')+'</div><div class="grid2">'+
+    [['Gol','gol','var(--green)'],['Parada','parada','var(--indigo)'],['Fuera','fuera','var(--orange)'],['Pérdida','perdida','var(--gray)']].map(function(x){return bc({t:x[0].toUpperCase(),i:x[1],c:x[2],h:76,d:{a:'anRes',v:x[0]}});}).join('')+'</div>';}
+  else if(j.paso==='port')h+='<div class="f-sub sb center">¿Por dónde entró o se paró?</div>'+porteriaSeleccionable('anPort');
+  else h+='<div class="f-sub sb center">¿Desde dónde se lanzó?</div>'+pistaSeleccionable('anPista');
+  return h+'</div>';}
+function anAnotar(sh,res,zp,zpista){var j=sh.j,p=sh.p,a={id:uuid(),periodo:sh.per,minuto:Math.floor(sh.seg/60),segundo:sh.seg%60,lado:j.lado,resultado:res};
+  var e=anEquipo(j.lado==='local'?p.localId:p.visitanteId),jug=j.jid&&e&&e.jugadores.find(function(x){return x.id===j.jid;});
+  if(jug){a.jid=jug.id;a.dorsal=jug.dorsal;}if(zp)a.zp=zp;if(zpista)a.zpista=zpista;if(j.siete)a.siete=true;
+  if(anEsTiro(a)){var por=anPorteroActual(sh,j.lado==='local'?'visitante':'local');if(por)a.por=por.id;}
+  p.acciones.push(a);if(res==='Gol'){if(j.lado==='local')p.golesLocal++;else p.golesVisitante++;}
+  sh.j=null;anGuardarPartido(p);toast((jug?anEtiqueta(jug):'Otro')+' · '+res);}
+function anGuardarPartido(p){var i=AN.partidos.findIndex(function(x){return x.id===p.id;});if(i>=0)AN.partidos[i]=p;else AN.partidos.push(p);anGuardar();}
+setInterval(function(){var sh=anActual();if(!sh||!sh.corr)return;sh.seg++;var el=document.getElementById('an-reloj');if(el)el.textContent=pad2(Math.floor(sh.seg/60))+':'+pad2(sh.seg%60);},1000);
+
+/* Biblioteca */
+SB.anBiblio=function(sh){var h='<div class="wrap form" style="padding-top:6px">';
+  if(!AN.equipos.length)h+='<div class="f-foot sec" style="padding:0 16px">Aún no hay equipos analizados. Empieza un análisis y aparecerán aquí.</div>';
+  else h+=fsec('Equipos analizados',null,AN.equipos.slice().sort(function(a,b){return a.nombre<b.nombre?-1:1;}).map(function(e){return swipe('<button class="frow tap press" data-a="anVerInforme" data-v="'+e.id+'"><span class="f-sub sb grow">'+esc(e.nombre)+'</span><span class="f-cap sec">'+(function(n){return n+(n===1?' partido':' partidos');})(anPartidosDe(e.id).length)+'</span>'+ic('chevR','chev')+'</button>','anBorrarEq',{v:e.id});}).join(''),anLimite()!=null?'Tu plan guarda hasta '+anLimite()+' equipos analizados.':'Desliza a la izquierda para borrar un equipo y sus partidos.');
+  if(AN.partidos.length)h+=fsec('Partidos analizados',null,AN.partidos.slice().sort(function(a,b){return b.fecha-a.fecha;}).map(function(p){return swipe('<div class="frow" style="flex-direction:column;align-items:flex-start;gap:2px"><span class="f-sub sb">'+esc(p.nombreLocal)+' '+p.golesLocal+' – '+p.golesVisitante+' '+esc(p.nombreVisitante)+'</span><span class="f-cap sec">'+fechaLarga(p.fecha)+' · '+(p.detalle==='completo'?'Completo':'Rápido')+' · '+p.acciones.filter(function(a){return a.resultado!=='Marcador';}).length+' jugadas</span></div>','anBorrarP',{v:p.id});}).join(''));
+  if(anCompartido())h+=fsec('Club',null,'<button class="frow btnrow tap" data-a="anExportar">'+ic('share')+'<span>Compartir análisis con el club</span></button><label class="frow btnrow tap" style="cursor:pointer">'+ic('download'in P?'download':'arrowUpLine')+'<span>Añadir análisis de otro entrenador</span><input type="file" accept=".json,application/json" data-ch="anImportar" style="display:none"></label>'+(sh.aviso?'<div class="frow f-foot sec">'+esc(sh.aviso)+'</div>':''),'Se añade lo que no tengas: nada se borra ni se sustituye.');
+  return {title:'Análisis',left:tbtn('Volver','closeSheet'),body:h+'</div>'};};
+
+/* Informe de un equipo analizado */
+function anInformeHTML(e,claro){var r=anInforme(e,anPartidosDe(e.id)),h='';
+  function sec(t,c){return claro?'<div class="stack8"><div class="tit"><span>'+t+'</span></div>'+c+'</div>':fsec(t,null,c);}
+  function fila(a,b){return claro?'<div class="fl"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>':anFila(a,b);}
+  var aP=r.rec.goles+r.rec.paradas;
+  h+=sec('Resumen',fila('Partidos analizados',String(r.partidos))+fila('Goles a favor / en contra',r.gf+' / '+r.gc)+fila('Eficacia en ataque',anTexto(r.tiros))+fila('7 metros',anTexto(r.siete))+fila('Pérdidas',String(r.perdidas))+(r.rec.tiros?fila('Paradas de su portero',r.rec.paradas+' · '+(aP?Math.round(r.rec.paradas/aP*100):0)+' %'):''));
+  function rej(d){return '<div style="padding:10px 16px">'+anRejilla(d,claro)+'</div>';}
+  if(Object.keys(r.zp).length)h+=sec('Dónde tira (portería)',rej(r.zp));
+  if(Object.keys(r.recZ).length)h+=sec('Su portero: dónde le marcan',rej(r.recZ));
+  if(r.listaPorteros.some(function(q){return q.rec.tiros;}))h+=sec('Porteros (paradas / tiros a puerta)',r.listaPorteros.filter(function(q){return q.rec.tiros;}).map(function(q){var ap=q.rec.goles+q.rec.paradas;return fila(q.et,ap?q.rec.paradas+'/'+ap+' · '+Math.round(q.rec.paradas/ap*100)+' %':'–')+(q.siete.tiros?fila('7 metros',q.siete.paradas+' paradas de '+q.siete.tiros):'')+(Object.keys(q.zona).length?rej(q.zona):'');}).join(''));
+  var zl=Object.keys(r.zpista).sort(function(a,b){return r.zpista[b].tiros-r.zpista[a].tiros;});
+  if(zl.length)h+=sec('Desde dónde tira',zl.map(function(k){return fila(k,anTexto(r.zpista[k]));}).join(''));
+  if(r.tiradores.length)h+=sec('Tiradores',r.tiradores.map(function(f){return fila((f.seguido?'★ ':'')+f.et,anTexto(f.tiros));}).join(''));
+  r.seguidos.forEach(function(f){h+=sec('Ficha de '+f.et,fila('Partidos',String(Object.keys(f.partidos).length))+fila('Lanzamientos',anTexto(f.tiros))+fila('7 metros',anTexto(f.siete))+fila('Pérdidas',String(f.perdidas))+(Object.keys(f.zp).length?rej(f.zp):''));});
+  return h;}
+SB.anInforme=function(sh){var e=anEquipo(sh.eq);if(!e)return {title:'Análisis',left:tbtn('Volver','closeSheet'),body:'<div class="wrap f-foot sec">Este equipo ya no existe.</div>'};
+  var comp=anCompleto();
+  return {title:e.nombre,left:tbtn('Volver','closeSheet'),right:comp?'<button class="cbtn glass press" data-a="anEditarInf" aria-label="Plantilla">'+ic('listBullet')+'</button><button class="cbtn glass press" data-a="anImprimir" aria-label="Imprimir o guardar en PDF">'+ic('printer')+'</button>':'',body:'<div class="wrap form" style="padding-top:6px">'+anInformeHTML(e,false)+'</div>'};};
+function anImprimir(e){var z=document.getElementById('printzone');if(!z){z=document.createElement('div');z.id='printzone';document.body.appendChild(z);}
+  z.innerHTML='<div class="tres"><div class="cab"><div class="row" style="justify-content:center;gap:8px">'+logo(30)+'<span class="f-cap b" style="letter-spacing:.08em;opacity:.85">INFORME DE SCOUTING</span></div><div class="f-title3 b" style="margin-top:6px">'+esc(e.nombre)+'</div><div class="f-cap" style="opacity:.85">'+fechaLarga(Date.now())+'</div></div><div class="stack" style="gap:16px;padding:18px">'+anInformeHTML(e,true)+'</div><div class="pie"><b class="blk">'+MARCA.app+'</b><span class="f-cap2">'+copyright()+'</span></div></div>';
+  document.body.classList.add('imprimiendo');setTimeout(function(){try{window.print();}catch(x){}setTimeout(function(){document.body.classList.remove('imprimiendo');},500);},60);}
+
+Object.assign(A,{
+  anAbrir:function(){abrirSheet('anInicio',{loc:'',vis:'',que:'ambos',det:anCompleto()?'completo':'rapido'});},
+  anQue:function(d){var sh=topSheet();if(sh)sh.que=d.v;},
+  anDet:function(d){var sh=topSheet();if(sh)sh.det=d.v;},
+  anPlantilla:function(d){var sh=topSheet();if(!sh)return;var n=(d.v==='local'?sh.loc:sh.vis)||'';if(!anDentroLimite([n])){sh.aviso=anLimiteTexto();return;}abrirSheet('anEditor',{eq:anEquipoLlamado(n).id});},
+  anEmpezar:function(){var sh=topSheet();if(!sh)return;var loc=(sh.loc||'').trim(),vis=(sh.vis||'').trim();
+    if(!loc||!vis){sh.aviso='Escribe el nombre de los dos equipos.';return;}
+    if(window.Licencia&&!Licencia.puedeEmpezar()){sh.aviso='Para analizar partidos necesitas un plan.';Licencia.abrir('limite');return;}
+    if(!anDentroLimite([loc,vis])){sh.aviso=anLimiteTexto();return;}sh.aviso=null;
+    var l=anEquipoLlamado(loc),v=anEquipoLlamado(vis);
+    abrirSheet('anPartido',{p:{id:uuid(),fecha:Date.now(),localId:l.id,visitanteId:v.id,nombreLocal:l.nombre,nombreVisitante:v.nombre,analiza:sh.que==='ambos'?['local','visitante']:[sh.que],detalle:anCompleto()?sh.det:'rapido',golesLocal:0,golesVisitante:0,acciones:[]},seg:0,per:1,corr:false,por:{},j:null});},
+  anBiblio:function(){abrirSheet('anBiblio',{});},
+  anReloj:function(){var sh=anActual();if(sh)sh.corr=!sh.corr;},
+  anPeriodo:function(){var sh=anActual();if(sh)sh.per=sh.per===1?2:1;},
+  anJug:function(d){var sh=anActual();if(sh)sh.j={lado:d.v,jid:d.j||null,paso:'res',siete:false};},
+  anJugCancelar:function(){var sh=anActual();if(sh)sh.j=null;},
+  anRes:function(d){var sh=anActual();if(!sh||!sh.j)return;sh.j.res=d.v;if(sh.p.detalle==='completo'&&d.v!=='Pérdida')sh.j.paso='port';else anAnotar(sh,d.v);},
+  anPort:function(d){var sh=anActual();if(!sh||!sh.j)return;sh.j.zp=+d.v;if(sh.j.siete||sh.j.res==='Pérdida')anAnotar(sh,sh.j.res,sh.j.zp);else sh.j.paso='pista';},
+  anPista:function(d){var sh=anActual();if(!sh||!sh.j)return;anAnotar(sh,sh.j.res,sh.j.zp,d.v);},
+  anSinZona:function(){var sh=anActual();if(sh&&sh.j)anAnotar(sh,sh.j.res,sh.j.zp);},
+  anGol:function(d){var sh=anActual();if(!sh)return;var p=sh.p;p.acciones.push({id:uuid(),periodo:sh.per,minuto:Math.floor(sh.seg/60),segundo:sh.seg%60,lado:d.v,resultado:'Marcador'});if(d.v==='local')p.golesLocal++;else p.golesVisitante++;anGuardarPartido(p);},
+  anDeshacer:function(){var sh=anActual();if(!sh)return;var p=sh.p,u=p.acciones.pop();if(!u)return;if(u.resultado==='Gol'||u.resultado==='Marcador'){if(u.lado==='local')p.golesLocal=Math.max(0,p.golesLocal-1);else p.golesVisitante=Math.max(0,p.golesVisitante-1);}anGuardarPartido(p);toast('Deshecho');},
+  anNuevoDorsal:function(d){var sh=anActual();if(sh){sh.pedir={lado:d.v,tipo:'jug'};sh.dorsal='';}},
+  anPedirNo:function(){var sh=anActual();if(sh)sh.pedir=null;},
+  anPedirOk:function(){var sh=anActual();if(!sh||!sh.pedir)return;var n=parseInt(sh.dorsal,10),x=sh.pedir;sh.pedir=null;if(!(n>=0&&n<=99))return;
+    var eqId=x.lado==='local'?sh.p.localId:sh.p.visitanteId,j=anJugador(n,eqId);if(!j)return;
+    if(x.tipo==='por'){j.portero=true;anGuardar();sh.por[x.lado]=j.id;}else sh.j={lado:x.lado,jid:j.id,paso:'res',siete:false};},
+  anTerminar:function(){var sh=anActual();if(!sh)return;dialogo('¿Terminar el análisis?','',[{t:'Guardar y salir',fn:function(){sh.corr=false;anGuardarPartido(sh.p);S.sheets.splice(S.sheets.indexOf(sh),1);toast('Análisis guardado en la biblioteca');}},{t:'Salir sin guardar',red:true,fn:function(){AN.partidos=AN.partidos.filter(function(x){return x.id!==sh.p.id;});anGuardar();S.sheets.splice(S.sheets.indexOf(sh),1);}}]);},
+  anPlantillaPartido:function(d){var sh=anActual();if(sh)abrirSheet('anEditor',{eq:d.v==='local'?sh.p.localId:sh.p.visitanteId});},
+  anEstrella:function(d){var sh=topSheet(),e=sh&&anEquipo(sh.eq),j=e&&e.jugadores.find(function(x){return x.id===d.v;});if(j){j.seguido=!j.seguido;anGuardar();}},
+  anPortero:function(d){var sh=topSheet(),e=sh&&anEquipo(sh.eq),j=e&&e.jugadores.find(function(x){return x.id===d.v;});if(j){j.portero=!j.portero;anGuardar();}},
+  anBorrarJ:function(d){var sh=topSheet(),e=sh&&anEquipo(sh.eq);if(e){e.jugadores=e.jugadores.filter(function(x){return x.id!==d.v;});anGuardar();}},
+  anAddJ:function(){var sh=topSheet(),e=sh&&anEquipo(sh.eq),n=parseInt(sh&&sh.dn,10);if(!e||!(n>=0&&n<=99)){toast('Escribe el dorsal');return;}
+    var j=e.jugadores.find(function(x){return x.dorsal===n;}),nom=(sh.nn||'').trim();if(j){if(nom)j.nombre=nom;}else e.jugadores.push({id:uuid(),dorsal:n,nombre:nom,seguido:false});sh.dn='';sh.nn='';anGuardar();},
+  anVerInforme:function(d){abrirSheet('anInforme',{eq:d.v});},
+  anEditarInf:function(){var sh=topSheet();if(sh&&sh.eq)abrirSheet('anEditor',{eq:sh.eq});},
+  anImprimir:function(){var sh=topSheet(),e=sh&&anEquipo(sh.eq);if(e)anImprimir(e);return false;},
+  anBorrarEq:function(d){var e=anEquipo(d.v);if(!e)return;dialogo('¿Borrar '+e.nombre+'?','Se borran también los partidos en los que se analizó.',[{t:'Borrar',red:true,fn:function(){AN.partidos=AN.partidos.filter(function(p){return p.localId!==e.id&&p.visitanteId!==e.id;});AN.equipos=AN.equipos.filter(function(x){return x.id!==e.id;});anGuardar();}}]);},
+  anBorrarP:function(d){AN.partidos=AN.partidos.filter(function(p){return p.id!==d.v;});anGuardar();},
+  anExportar:function(){try{var b=new Blob([JSON.stringify({app:'SiHandball',analisis:AN})],{type:'application/json'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='SiHandball_Analisis.json';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(u);a.remove();},500);}catch(x){toast('No se ha podido crear el archivo');}return false;}
+});
+C.anSiete=function(el){var sh=anActual();if(sh&&sh.j)sh.j.siete=el.checked;};
+C.anPorSel=function(el){var sh=anActual();if(!sh)return;var lado=el.dataset.lado;if(el.value==='+'){sh.pedir={lado:lado,tipo:'por'};sh.dorsal='';return;}sh.por[lado]=el.value;};
+C.anImportar=function(el){var f=el.files&&el.files[0];if(!f)return false;var rd=new FileReader();rd.onload=function(){var sh=S.sheets.find(function(s){return s.t==='anBiblio';});
+  try{var d=JSON.parse(rd.result),c=d.analisis||d;if(!c||!Array.isArray(c.equipos))throw 0;
+    c.equipos.forEach(function(e){var x=AN.equipos.find(function(y){return y.id===e.id;});if(x){(e.jugadores||[]).forEach(function(j){if(!x.jugadores.some(function(y){return y.id===j.id;}))x.jugadores.push(j);});}else AN.equipos.push(e);});
+    var nuevos=(c.partidos||[]).filter(function(p){return !AN.partidos.some(function(y){return y.id===p.id;});});AN.partidos=AN.partidos.concat(nuevos);anGuardar();if(sh)sh.aviso=nuevos.length+' partidos añadidos.';}
+  catch(x){if(sh)sh.aviso='El archivo no es un análisis de Si Handball.';}render();};rd.readAsText(f);return false;};
+
+/* ---------- Novedades de la versión web 18 ---------- */
+NOV_VER='web 18';
+NOVEDADES=[
+ ['Novedades de Si Handball','Lo último de la app de iPhone y iPad, también en la web.',['Elige qué controlas: defensa, ataque o los dos','Modo analista para estudiar rivales','Corrige el tiempo tocando el periodo'],
+  function(){return '<div class="col center" style="align-items:center;gap:14px">'+logo(110).replace('class="logo"','class="logo" style="box-shadow:0 8px 16px rgba(8,37,70,.4)"')+'<span class="pill" style="--c:var(--naranja)">'+ic('flame')+'Versión '+MARCA.version+'</span></div>';}],
+ ['Qué vas a controlar','Al preparar el partido eliges si anotas la defensa, el ataque o los dos, y si llevas los cambios y los minutos.',['La fase que no anotas solo suma goles con «+1 gol»','Sin cambios, al anotar eliges entre todos los convocados','Se puede cambiar en pleno partido con el botón de ajustes de arriba'],
+  function(){return '<div class="glass panel p12 stack8"><div class="seg" style="pointer-events:none"><button class="on">Defensa</button><button>Ataque</button><button>Los dos</button></div><div class="row" style="gap:8px">'+bc({t:'+1 GOL NUESTRO',i:'gol',c:'var(--blue)',h:56})+bc({t:'DEFENSA',i:'defensa',c:'var(--red)',h:56})+'</div></div>';}],
+ ['Modo analista','En Nuevo partido → Modo analista: analiza a un rival, a jugadores concretos o un partido entero, con dorsales y nombres.',['Rápido (jugador y resultado) o completo (con zonas)','Marca con estrella a los jugadores que quieras seguir','Biblioteca con el informe de cada equipo, para imprimir o guardar en PDF'],
+  function(){return '<div class="anlados" style="pointer-events:none"><div class="glass panel p10 stack8"><div class="f-sub b c-blue">Local</div><div class="angrid">'+[7,10,22].map(function(n){return '<span class="anj" style="--c:var(--blue)"><b>'+n+'</b></span>';}).join('')+'</div></div><div class="glass panel p10 stack8"><div class="f-sub b c-red">Visitante</div><div class="angrid">'+[5,9,14].map(function(n){return '<span class="anj" style="--c:var(--red)"><b>'+n+'</b></span>';}).join('')+'</div></div></div>';}],
+ ['Atacando o defendiendo','Con parejas ataque/defensa o 7 contra 6, una píldora te dice si ahora atacas o defiendes. Si la app se equivoca, tócala.',['Tras cada jugada cambia sola','En la pantalla de defensa: Gol rival, Parada y Fuera sin tocar antes al portero','Si ya se sabe quién lanzó, se da por hecha la zona de su puesto'],
+  function(){return '<div class="stack8"><span class="situ" style="background:var(--blue);font-size:13px">'+ic('ataque')+'ATACANDO · toca para cambiar</span><span class="situ" style="background:var(--red);font-size:13px">'+ic('defensa')+'DEFENDIENDO · toca para cambiar</span></div>';}],
+ ['Tiempo, inferioridad y nombres','Pequeñas mejoras para el día a día.',['Toca «PERIODO» para corregir el tiempo: las exclusiones en curso también se ajustan','Elige antes del partido quién entra por el portero con uno menos','Cambia el nombre de un jugador sin perder sus estadísticas','Competición, categoría y colores, como el último partido del equipo'],
+  function(){return '<div class="glass panel p12 stack8"><div class="row f-foot"><span class="grow sb">Con uno menos, ataca por el portero</span><span class="c-orange sb">#22 Iker</span></div><div class="row f-foot"><span class="grow sb">Liga · Juvenil · Azul / Rojo</span><span class="sec">Como el último partido</span></div></div>';}]
 ].concat(NOVEDADES.slice(1));
 
 /* ---------- arranque ---------- */
