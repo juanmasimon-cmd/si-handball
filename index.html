@@ -4396,6 +4396,154 @@ NOVEDADES=[
   function(){return '<div class="glass panel p12 stack8"><div class="row f-foot"><span class="grow sb">Con uno menos, ataca por el portero</span><span class="c-orange sb">#22 Iker</span></div><div class="row f-foot"><span class="grow sb">Liga · Juvenil · Azul / Rojo</span><span class="sec">Como el último partido</span></div></div>';}]
 ].concat(NOVEDADES.slice(1));
 
+/* =====================================================================
+   web 18 · Segundo dispositivo por internet (SincronizacionPartido.swift)
+   El principal abre una conexión con un código; otro móvil o tablet se une
+   con ese código y anota solo el ataque o solo la defensa. Lo que anota entra
+   en el partido del principal (y se puede deshacer allí); los cambios que
+   pida los acepta o rechaza el principal. Va por Firebase Realtime Database
+   (proyecto si-handball, servidor en Bélgica), con acceso anónimo.
+   Solo en la web publicada: la copia de Claude no puede conectarse fuera.
+   ===================================================================== */
+/* Los «+1 gol» también cuentan al recalcular el marcador tras editar o borrar una jugada */
+(function(){var o=MM.recalcular;MM.recalcular=function(){o.apply(MM,arguments);M.golesLocal+=MM.golesMarcador(true);M.golesVisitante+=MM.golesMarcador(false);};})();
+
+var FB_CFG={apiKey:'AIzaSyDkxiXAFLkq-t66h1TxA6e_CrD-Nf21Txs',authDomain:'si-handball.firebaseapp.com',databaseURL:'https://si-handball-default-rtdb.europe-west1.firebasedatabase.app',projectId:'si-handball',storageBucket:'si-handball.firebasestorage.app',messagingSenderId:'327305880894',appId:'1:327305880894:web:3ddf97876107a5cc22786f'};
+var FB_VER='10.14.1';
+var SALA_DISPONIBLE=/(^|\.)github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
+var SALA={rol:null,codigo:null,ref:null,uid:null,msg:'',aux:{},hist:{},pend:{},env:{},orden:[],ultS:'',ultL:'',ultT:0,fase:null,nombre:''};
+function fbCargar(){if(window.firebase&&firebase.database)return Promise.resolve();if(fbCargar.p)return fbCargar.p;
+  fbCargar.p=['app','auth','database'].reduce(function(pr,m){return pr.then(function(){return new Promise(function(ok,ko){var s=document.createElement('script');s.src='https://www.gstatic.com/firebasejs/'+FB_VER+'/firebase-'+m+'-compat.js';s.onload=ok;s.onerror=function(){ko(new Error('No se ha podido cargar la conexión. Comprueba que hay internet.'));};document.head.appendChild(s);});});},Promise.resolve())
+    .catch(function(e){fbCargar.p=null;throw e;});return fbCargar.p;}
+function fbIniciar(){return fbCargar().then(function(){if(!firebase.apps.length)firebase.initializeApp(FB_CFG);var au=firebase.auth();
+  return au.currentUser?au.currentUser:au.signInAnonymously().then(function(c){return c.user;});}).then(function(u){SALA.uid=u.uid;return firebase.database();});}
+function fbError(e){var m=String(e&&(e.code||e.message)||e);if(/operation-not-allowed|admin-restricted/.test(m))return 'Falta activar el acceso «Anónimo» en Firebase.';if(/unauthorized-domain/.test(m))return 'Falta autorizar este dominio en Firebase.';if(/permission/i.test(m))return 'Firebase no da permiso: revisa las reglas de la base de datos.';if(/network|internet/i.test(m))return 'Sin conexión a internet.';return m;}
+function salaCodigoNuevo(){var al='23456789ABCDEFGHJKMNPQRSTUVWXYZ',r=new Uint8Array(6),c='';crypto.getRandomValues(r);for(var i=0;i<6;i++)c+=al[r[i]%al.length];return c;}
+function salaCodigoTxt(c){return 'SH-'+String(c||'').slice(0,3)+'-'+String(c||'').slice(3);}
+function salaEsAux(){return SALA.rol==='aux';}
+function salaEsPrincipal(){return SALA.rol==='principal';}
+
+/* ---------- Principal ---------- */
+function salaEstado(){var b=clone(M);b.orden=M.historial.map(function(a){return a.id;});delete b.historial;delete b.pila;delete b.pistaPrevia;b.ultimoTick=null;b.aviso=null;return b;}
+function salaAbrir(){if(salaEsPrincipal())return;SALA.msg='Conectando…';render();
+  fbIniciar().then(function(db){var c=salaCodigoNuevo();SALA.rol='principal';SALA.codigo=c;SALA.ref=db.ref('partidos/'+c);SALA.hist={};SALA.ultS='';SALA.ultL='';SALA.aux={};
+    return SALA.ref.set({estado:{s:JSON.stringify(salaEstado()),t:Date.now()},creado:Date.now()}).then(function(){
+      SALA.ref.child('acc').on('child_added',function(sn){var v=sn.val();sn.ref.remove();salaIntegrar(v);});
+      SALA.ref.child('cam').on('child_added',function(sn){var v=sn.val();sn.ref.remove();salaPedidoCambio(v);});
+      SALA.ref.child('aux').on('value',function(sn){SALA.aux=sn.val()||{};render();});
+      SALA.msg='';salaSync();render();});})
+  .catch(function(e){SALA.rol=null;SALA.ref=null;SALA.msg='No se ha podido abrir la conexión: '+fbError(e);render();});}
+function salaCerrar(){if(!salaEsPrincipal())return;var r=SALA.ref;try{r.off();['acc','cam','aux'].forEach(function(k){r.child(k).off();});r.remove();}catch(e){}SALA.rol=null;SALA.ref=null;SALA.codigo=null;SALA.aux={};SALA.msg='';}
+function salaSync(){if(!salaEsPrincipal()||!SALA.ref)return;if(!M.activo){salaCerrar();return;}
+  var e=salaEstado(),s=JSON.stringify(e),l=JSON.stringify(Object.assign({},e,{minutos:0,segundos:0,tiempoJugado:0,guardadoEn:0,finTM:0,exclusiones:(e.exclusiones||[]).map(function(x){return x.id;}),exclusionesRival:(e.exclusionesRival||[]).length})),now=Date.now();
+  if(s!==SALA.ultS&&(l!==SALA.ultL||now-SALA.ultT>=2000)){SALA.ultS=s;SALA.ultL=l;SALA.ultT=now;SALA.ref.child('estado').set({s:s,t:now});}
+  var vistos={};M.historial.forEach(function(a){vistos[a.id]=1;var js=JSON.stringify(a);if(SALA.hist[a.id]!==js){SALA.hist[a.id]=js;SALA.ref.child('hist/'+a.id).set({s:js});}});
+  Object.keys(SALA.hist).forEach(function(id){if(!vistos[id]){delete SALA.hist[id];SALA.ref.child('hist/'+id).remove();}});}
+/* Una jugada anotada en el segundo dispositivo: entra con sus efectos y se puede deshacer aquí */
+function salaIntegrar(v){if(!v||!M.activo)return;var a;try{a=JSON.parse(v.s);}catch(e){return;}if(!a||!a.id||M.historial.some(function(x){return x.id===a.id;}))return;
+  MM.conPunto(null,function(){M.historial.push(a);
+    if(a.resultado==='Gol'){if(a.tipo==='Ataque')M.golesLocal++;else if(a.tipo==='Defensa')M.golesVisitante++;}
+    if(a.tipo===TIPO_MARCADOR){if(a.resultado===GOL_NUESTRO)M.golesLocal++;else if(a.resultado===GOL_RIVAL)M.golesVisitante++;}
+    if(a.resultado==='Gol'||a.resultado==='Parada'){MM.parejasCambio().forEach(function(pc){if(a.tipo==='Ataque')MM.cambioAuto(pc.ataca,pc.defiende);else if(a.tipo==='Defensa')MM.cambioAuto(pc.defiende,pc.ataca);});if(a.tipo==='Ataque')MM.asegurarPorteroEnDefensa();}});
+  if(a.tipo==='Ataque')M.fase='defensa';else if(a.tipo==='Defensa')M.fase='ataque';
+  MM.vibrar(a.resultado==='Gol'?[30,40,60]:15);toast((v.de||'Segundo dispositivo')+': '+a.tipo+' · '+a.resultado+(a.jugadorNombre?' · '+a.jugadorNombre:''));guardarBorrador(true);render();}
+/* Un cambio pedido desde el segundo dispositivo: lo autoriza el principal */
+function salaPedidoCambio(v){if(!v||!M.activo)return;var s=MM.jug(v.sale),e=MM.jug(v.entra);if(!s||!e)return;
+  dialogo('Cambio pedido desde '+(v.de||'el segundo dispositivo'),'Entra #'+e.dorsal+' '+e.nombre+' · Sale #'+s.dorsal+' '+s.nombre,[
+    {t:'Aceptar',fn:function(){if(MM.enPista(s.id)&&!MM.enPista(e.id)){MM.intercambiar(s.id,e.id);toast('Cambio hecho');}else toast('Ese cambio ya no se puede hacer');}},
+    {t:'Rechazar',red:true,fn:function(){}}]);render();}
+setInterval(function(){if(salaEsPrincipal())salaSync();},1000);
+SB.sala=function(sh){var h='<div class="wrap form" style="padding-top:6px">',aux=Object.keys(SALA.aux||{}).map(function(k){return SALA.aux[k];}).filter(Boolean);
+  if(!salaEsPrincipal()){
+    h+='<div class="glass panel stack10 center" style="align-items:center">'+ins('people3','var(--indigo)',56)+'<div class="f-title3 b">Segundo dispositivo</div><div class="f-sub sec">Otro móvil o tablet anota solo el ataque o solo la defensa de este partido. Lo que anote entra aquí, y los cambios que pida los aceptas tú.</div>'+
+      '<button class="btn prom lg wfull" style="--tint:var(--indigo)" data-a="salaAbrir"'+(SALA.msg==='Conectando…'?' disabled':'')+'>'+ic('people3')+(SALA.msg==='Conectando…'?'Conectando…':'Abrir conexión')+'</button>'+(SALA.msg&&SALA.msg!=='Conectando…'?'<div class="f-foot c-red sb">'+esc(SALA.msg)+'</div>':'')+'</div>';
+    h+=fsec('Cómo funciona',null,'<div class="frow f-foot">1. Pulsa «Abrir conexión»: te sale un código.</div><div class="frow f-foot">2. En el otro móvil abre la web → Nuevo partido → «Unirse como segundo dispositivo».</div><div class="frow f-foot">3. Escribe el código y elige si anota el ataque o la defensa.</div>','Hace falta internet en los dos dispositivos. Los datos del partido pasan por un servidor de Google en Europa y se borran al cerrar la conexión.');}
+  else{h+='<div class="glass panel stack10 center" style="align-items:center"><div class="f-cap b sec" style="letter-spacing:.08em">CÓDIGO DEL PARTIDO</div><div class="r blk mono" style="font-size:38px;letter-spacing:3px;user-select:all">'+salaCodigoTxt(SALA.codigo)+'</div><div class="f-cap sec">En el otro móvil: Nuevo partido → Unirse como segundo dispositivo</div></div>';
+    h+=fsec('Conectados',null,aux.length?aux.map(function(a){var vivo=Date.now()-(a.t||0)<45000;return '<div class="frow"><span style="width:10px;height:10px;border-radius:50%;background:'+(vivo?'var(--green)':'var(--gray)')+'"></span><span class="grow sb">'+esc(a.nombre||'Segundo dispositivo')+'</span><span class="f-cap '+(a.fase==='ataque'?'c-blue':'c-red')+' b">'+(a.fase==='ataque'?'ATAQUE':'DEFENSA')+'</span></div>';}).join(''):'<div class="frow f-foot sec">Esperando a que se una alguien…</div>');
+    h+=fsec('',null,'<button class="frow btnrow red tap" data-a="salaCerrar">'+ic('xfill')+'<span>Cerrar conexión</span></button>','Al finalizar el partido la conexión se cierra sola.');}
+  return {title:'Segundo dispositivo',right:tbtn('Listo','closeSheet',true),body:h+'</div>'};};
+
+/* ---------- Segundo dispositivo ---------- */
+function salaUnirse(sh){var c=String(sh.codigo||'').toUpperCase().replace(/[^0-9A-Z]/g,'').replace(/^SH/,'');
+  if(!/^[0-9A-Z]{6}$/.test(c)){sh.err='Escribe el código que sale en el dispositivo principal (SH-XXX-XXX).';render();return;}
+  sh.err='';sh.conectando=true;render();
+  fbIniciar().then(function(db){SALA.rol='aux';SALA.codigo=c;SALA.fase=sh.fase;SALA.nombre=(sh.nombre||'').trim()||'Segundo dispositivo';SALA.ref=db.ref('partidos/'+c);SALA.hist={};SALA.pend={};SALA.env={};SALA.orden=[];SALA.recibido=false;
+    var espera=setTimeout(function(){if(!SALA.recibido&&salaEsAux()){salaSalir(true);sh.conectando=false;sh.err='No hay ningún partido abierto con ese código.';render();}},9000);
+    SALA.ref.child('estado').on('value',function(sn){var v=sn.val();
+      if(!v){if(SALA.recibido){salaSalir(true);dialogo('Conexión cerrada','El dispositivo principal ha cerrado la conexión o ha finalizado el partido.',[{t:'Vale',fn:function(){}}]);render();}return;}
+      var e;try{e=JSON.parse(v.s);}catch(x){return;}var primero=!SALA.recibido;SALA.recibido=true;clearTimeout(espera);salaAplicar(e);
+      if(primero){var yo=SALA.ref.child('aux/'+SALA.uid);yo.set({fase:SALA.fase,nombre:SALA.nombre,t:Date.now()});yo.onDisconnect().remove();SALA.latido=setInterval(function(){yo.child('t').set(Date.now());},15000);
+        S.sheets=[];S.tab='partido';S.stackP=['nuevo','match'];toast('Conectado a '+salaCodigoTxt(c));}
+      render();});
+    var h=SALA.ref.child('hist');
+    h.on('child_added',function(sn){salaHist(sn);});h.on('child_changed',function(sn){salaHist(sn);});
+    h.on('child_removed',function(sn){delete SALA.hist[sn.key];salaRehacer();render();});})
+  .catch(function(e){SALA.rol=null;sh.conectando=false;sh.err='No se ha podido conectar: '+fbError(e);render();});}
+function salaHist(sn){var v=sn.val();try{SALA.hist[sn.key]=JSON.parse(v.s);}catch(x){return;}delete SALA.pend[sn.key];salaRehacer();render();}
+function salaAplicar(e){SALA.orden=e.orden||[];delete e.orden;var base=nuevoManager();
+  Object.keys(base).forEach(function(k){if(k==='historial'||k==='pila')return;M[k]=e[k]!==undefined?e[k]:base[k];});
+  Object.keys(e).forEach(function(k){if(!(k in base))M[k]=e[k];});M.activo=true;M.pila=[];M.timerRunning=false;salaRehacer();}
+function salaRehacer(){M.historial=SALA.orden.map(function(id){return SALA.hist[id];}).filter(Boolean).concat(Object.keys(SALA.pend).map(function(k){return SALA.pend[k];}));}
+/* Lo anotado aquí se manda al principal */
+function salaEnviar(){if(!salaEsAux()||!SALA.ref||!SALA.recibido)return;M.historial.forEach(function(a){if(!a||!a.id||SALA.hist[a.id]||SALA.env[a.id])return;SALA.env[a.id]=1;SALA.pend[a.id]=a;SALA.ref.child('acc').push({s:JSON.stringify(a),de:SALA.nombre});});}
+function salaSalir(silencio){var r=SALA.ref;if(r){try{r.child('estado').off();r.child('hist').off();if(SALA.uid)r.child('aux/'+SALA.uid).remove();}catch(e){}}
+  clearInterval(SALA.latido);SALA.rol=null;SALA.ref=null;SALA.codigo=null;SALA.recibido=false;
+  var n=nuevoManager();Object.keys(M).forEach(function(k){delete M[k];});Object.assign(M,n);S.sheets=[];FL=null;S.pp=null;S.tab='partido';S.stackP=['nuevo'];if(!silencio)toast('Desconectado');}
+SB.unirse=function(sh){var h='<div class="wrap form" style="padding-top:6px">';
+  h+=fsec('Código del partido',null,'<div class="frow"><input class="tf plain grow r b mono center" style="font-size:24px;letter-spacing:2px" placeholder="SH-XXX-XXX" autocapitalize="characters" autocomplete="off" spellcheck="false" value="'+esc(sh.codigo||'')+'" data-binds="codigo"></div>','Lo ves en el dispositivo principal: botón de los dos jugadores, arriba en la pantalla del partido.');
+  h+=fsec('¿Qué anotas desde aquí?',null,'<div class="frow"><div class="grow">'+seg('salaFase',[['ataque','Ataque'],['defensa','Defensa']],sh.fase)+'</div></div>');
+  h+=fsec('Nombre de este dispositivo',null,'<div class="frow"><input class="tf plain grow" placeholder="Ej. iPad del segundo entrenador" value="'+esc(sh.nombre||'')+'" data-binds="nombre"></div>','Así sabe el principal quién anota cada jugada.');
+  if(sh.err)h+='<div class="f-foot c-red sb" style="padding:0 16px">'+esc(sh.err)+'</div>';
+  h+='<button class="btn prom lg wfull" style="--tint:var(--indigo)" data-a="salaUnirse"'+(sh.conectando?' disabled':'')+'>'+ic('people3')+(sh.conectando?'Conectando…':'Unirse al partido')+'</button>';
+  h+='<div class="f-cap sec" style="padding:0 16px">Ves el marcador, el reloj y la pista del principal. Lo que anotes aquí entra en su partido; los cambios de jugadores se le piden a él.</div>';
+  return {title:'Unirse como segundo dispositivo',left:tbtn('Cancelar','closeSheet'),body:h+'</div>'};};
+Object.assign(A,{
+  salaAbrir:function(){salaAbrir();},
+  salaCerrar:function(){dialogo('¿Cerrar la conexión?','El segundo dispositivo dejará de recibir el partido.',[{t:'Cerrar conexión',red:true,fn:function(){salaCerrar();}}]);},
+  salaUnirseAbrir:function(){abrirSheet('unirse',{codigo:'',fase:'defensa',nombre:lsGet('sh_nombreDisp')||''});},
+  salaFase:function(d){var sh=topSheet();if(sh)sh.fase=d.v;},
+  salaUnirse:function(){var sh=topSheet();if(!sh||sh.t!=='unirse')return;if((sh.nombre||'').trim())lsSet('sh_nombreDisp',sh.nombre.trim());salaUnirse(sh);},
+  salaSalir:function(){dialogo('¿Dejar de anotar?','Lo que ya has anotado está en el dispositivo principal.',[{t:'Salir',red:true,fn:function(){salaSalir();}}]);},
+  salaFaseAux:function(){SALA.fase=SALA.fase==='ataque'?'defensa':'ataque';if(SALA.ref&&SALA.uid)SALA.ref.child('aux/'+SALA.uid+'/fase').set(SALA.fase);}
+});
+/* En el segundo dispositivo no corre el reloj propio, no se guarda borrador y los cambios se piden */
+(function(){var av=MM.avanzar;MM.avanzar=function(){if(salaEsAux())return;return av.apply(MM,arguments);};
+  var it=MM.intercambiar;MM.intercambiar=function(sale,entra){if(salaEsAux()){if(SALA.ref){SALA.ref.child('cam').push({sale:sale,entra:entra,de:SALA.nombre});toast('Cambio pedido al dispositivo principal');}S.sel=null;return;}return it.apply(MM,arguments);};})();
+guardarBorrador=(function(o){return function(){if(salaEsAux())return;return o.apply(this,arguments);};})(guardarBorrador);
+render=(function(o){return function(){var r=o.apply(this,arguments);if(salaEsAux())salaEnviar();else if(salaEsPrincipal())salaSync();return r;};})(render);
+(function(){['dlgFinalizar','dlgDeshacer','ppAbrir'].forEach(function(k){var o=A[k];if(!o)return;A[k]=function(d){if(salaEsAux()&&k!=='ppAbrir'){toast('Eso se hace en el dispositivo principal');return;}
+  if(salaEsAux()&&k==='ppAbrir'&&d&&d.v!==SALA.fase){toast('Desde aquí solo anotas '+(SALA.fase==='ataque'?'el ataque':'la defensa'));return;}return o.apply(this,arguments);};});})();
+
+/* ---------- Pantallas ---------- */
+vMatch=(function(o){return function(){var h=o();if(!SALA_DISPONIBLE)return h;
+  if(!salaEsAux()){var n=Object.keys(SALA.aux||{}).length;
+    return h.replace('<div class="cgroup glass">','<div class="cgroup glass"><button class="cbtn press" data-a="sheet" data-v="sala" aria-label="Segundo dispositivo" style="position:relative'+(salaEsPrincipal()?';color:var(--green)':'')+'">'+ic('people3')+(n?'<span style="position:absolute;top:6px;right:4px;min-width:15px;height:15px;border-radius:8px;background:var(--green);color:#fff;font:800 10px/15px var(--f-round)">'+n+'</span>':'')+'</button>');}
+  var at=SALA.fase==='ataque',col=at?'var(--blue)':'var(--red)';
+  h=h.replace(cbtn('undo','dlgDeshacer','Deshacer la última jugada',!MM.puedeDeshacer()),tbtn('Salir','salaSalir'));
+  h=h.replace('<button class="cbtn press" data-a="sheet" data-v="modoPartido" aria-label="Qué se controla en el partido">'+ic('sliders')+'</button>','');
+  h=h.replace(/<button class="playbtn[\s\S]*?<\/button>/,'');
+  var ban='<div class="glass panel p10 tint row" style="--tinte:'+col+';gap:10px"><span class="ins" style="--c:'+col+';--s:34px">'+ic(at?'ataque':'defensa')+'</span><div class="grow"><div class="f-sub b">Anotas '+(at?'el ATAQUE':'la DEFENSA')+'</div><div class="f-cap sec">'+salaCodigoTxt(SALA.codigo)+' · conectado al dispositivo principal</div></div><button class="btn sm glass press" data-a="salaFaseAux">Cambiar</button></div>';
+  var i=h.indexOf('<div class="glass panel');if(i>=0)h=h.slice(0,i)+ban+h.slice(i);
+  return h;};})(vMatch);
+zonaInferior=(function(o){return function(){var h=o();if(!salaEsAux())return h;
+  h=h.replace(/<div class="mesa">[\s\S]*?<\/div>/,'');
+  var ba=bc({t:'ATAQUE',s:'Registrar jugada',i:'ataque',c:'var(--blue)',h:88,big:true,d:{a:'ppAbrir',v:'ataque'}}),bd=bc({t:'DEFENSA',s:'Registrar jugada',i:'defensa',c:'var(--red)',h:88,big:true,d:{a:'ppAbrir',v:'defensa'}});
+  return h.replace(SALA.fase==='ataque'?bd:ba,'');};})(zonaInferior);
+vNuevo=(function(o){return function(){var h=o();if(!SALA_DISPONIBLE)return h;
+  return h.replace(/<\/div>$/,'<button class="glass panel p12 tint row press" style="--tinte:var(--indigo);width:100%;text-align:left;gap:12px;margin-top:4px" data-a="salaUnirseAbrir">'+ins('people3','var(--indigo)',34)+'<div class="grow"><div class="f-sub b">Unirse como segundo dispositivo</div><div class="f-cap sec">Anota solo el ataque o la defensa del partido que lleva otro móvil o tablet</div></div><span class="sec" style="display:inline-flex;width:14px">'+ic('chevR')+'</span></button></div>');};})(vNuevo);
+window.addEventListener('beforeunload',function(){try{if(salaEsAux()&&SALA.ref&&SALA.uid)SALA.ref.child('aux/'+SALA.uid).remove();}catch(e){}});
+
+/* Ya no hay «un solo dispositivo» en la web publicada */
+if(SALA_DISPONIBLE){
+  var PAG_SEGUNDO=['Segundo dispositivo','Otro móvil o tablet puede anotar el ataque o la defensa del mismo partido, por internet.',['En el partido, botón de los dos jugadores → Abrir conexión: te da un código','En el otro: Nuevo partido → Unirse como segundo dispositivo','Lo que anota entra en tu partido; los cambios que pida los aceptas tú'],
+    function(){return '<div class="glass panel stack8 center" style="align-items:center"><div class="f-cap b sec" style="letter-spacing:.08em">CÓDIGO DEL PARTIDO</div><div class="r blk mono" style="font-size:30px;letter-spacing:3px">SH-7KQ-M9X</div></div>';}];
+  GUIA=GUIA.filter(function(p){return p!==PAG_UN_DISPOSITIVO;}).concat([PAG_SEGUNDO]);
+  NOVEDADES=NOVEDADES.map(function(p){return p===PAG_UN_DISPOSITIVO?PAG_SEGUNDO:p;});
+  if(NOVEDADES[0])NOVEDADES[0]=[NOVEDADES[0][0],NOVEDADES[0][1],NOVEDADES[0][2].concat(['Segundo dispositivo por internet']),NOVEDADES[0][3]];
+  if(NOVEDADES.indexOf(PAG_SEGUNDO)<0)NOVEDADES.splice(1,0,PAG_SEGUNDO);
+  vAjustes=(function(o){return function(){var h=o(),k=h.indexOf('<span>Versión web</span>');if(k<0)return h;var s=h.lastIndexOf('<section class="fsec">',k),e=h.indexOf('</section>',k);return s>=0&&e>0?h.slice(0,s)+h.slice(e+10):h;};})(vAjustes);
+}
+
 /* ---------- arranque ---------- */
 render();
 setTimeout(function(){var l=document.getElementById('loading');if(l){l.classList.add('out');setTimeout(function(){l.remove();},400);}
@@ -4510,7 +4658,6 @@ var Licencia={
         (err?'<div class="f-foot center" style="color:var(--red)">'+esc(err)+'</div>':'')+
         '<div class="row" style="gap:8px">'+(navigator.clipboard&&navigator.clipboard.readText?'<button class="btn gl glass grow" data-lic="pegar">Pegar</button>':'')+'<button class="btn prom grow" id="gate-ok" data-lic="ok">Activar</button></div></div>'+
       '<div class="f-cap sec center">Sin plan puedes seguir viendo todos tus partidos y estadísticas; solo no se crean partidos nuevos. Los planes de la web son independientes de las suscripciones de la App Store.</div>'+
-      '<div class="glass panel p12 tint row" style="--tinte:var(--orange);gap:10px">'+ins('alerta','var(--orange)',30)+'<span class="f-cap sb grow">La versión web no permite usar dos dispositivos a la vez para recoger los datos de un partido. Cada partido se anota en un solo dispositivo.</span></div>'+
       '<button class="btn gl glass lg wfull" id="lic-cerrar" data-lic="cerrar">Volver</button><div class="f-cap2 ter center">'+copyright()+' · <a href="https://sihandball-app.netlify.app/privacidad.html" target="_blank" rel="noopener" style="color:inherit">Privacidad</a></div></div></div>';
     el.onclick=function(ev){var b=ev.target.closest&&ev.target.closest('[data-lic]');if(!b)return;var k=b.getAttribute('data-lic'),inp=document.getElementById('gate-in'),val=inp?inp.value:'';
       if(k==='plan'){Licencia.ui.sel=+b.getAttribute('data-v');Licencia.ui.selFija=true;Licencia.abrir(Licencia.motivo,err);var i2=document.getElementById('gate-in');if(i2)i2.value=val;}
@@ -4535,7 +4682,7 @@ var Licencia={
 /* Crear equipos: según el plan (puedeCrearEquipo) */
 (function(){var og=A.geCrear;if(og)A.geCrear=function(){if(GE&&GE.nombre&&GE.nombre.trim()&&!Licencia.puedeCrearEquipo()){Licencia.abrir('equipos');return false;}return og.apply(this,arguments);};})();
 /* Página de la guía sobre los planes */
-GUIA=GUIA.concat([['Planes','Pruébala '+DIAS_PRUEBA+' días gratis. Después elige un plan de 2, 5 o 10 equipos, mensual o anual.',['Sin plan puedes ver todo lo guardado; solo no se crean partidos nuevos','La web no permite dos dispositivos a la vez en un mismo partido','Pide el plan con tu código de solicitud y activa el código que te enviemos','Ajustes y clubes → Plan, para ver hasta cuándo es válido'],
+GUIA=GUIA.concat([['Planes','Pruébala '+DIAS_PRUEBA+' días gratis. Después elige un plan de 2, 5 o 10 equipos, mensual o anual.',['Sin plan puedes ver todo lo guardado; solo no se crean partidos nuevos','Segundo dispositivo: otro móvil anota el ataque o la defensa con un código','Pide el plan con tu código de solicitud y activa el código que te enviemos','Ajustes y clubes → Plan, para ver hasta cuándo es válido'],
   function(){return '<div class="stack8">'+PLANES.map(function(p){return '<div class="glass panel p12 row" style="gap:10px">'+ins('equipo','var(--acento)',30)+'<span class="f-foot sb grow">'+p.t+'</span><span class="r b">'+p.m+'</span><span class="f-cap2 sec">/ mes</span></div>';}).join('')+'</div>';}]]);
 Licencia.id();
 Licencia.cargar();
